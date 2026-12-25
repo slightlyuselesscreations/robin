@@ -26,13 +26,14 @@ import { Comics } from '@/pages/Comics'
 import { Favourites } from '@/pages/Favourites'
 import { Logs } from '@/pages/Logs'
 import { Games } from '@/pages/Games'
+import { More } from '@/pages/More'
 import { Monitored } from '@/pages/Monitored'
 import { Screen } from '@/pages/Screen'
 import { Search } from '@/pages/Search'
 import { SettingsPage, Setup } from '@/pages/SettingsPage'
 import { AuthGate } from '@/pages/SignIn'
 
-// Home carries the charts and the calendar, so it loads on its own and the rest stays light.
+// Home loads on its own, so the rest stays light.
 const Home = lazy(() => import('@/pages/Home').then((m) => ({ default: m.Home })))
 
 const queryClient = new QueryClient({
@@ -209,6 +210,7 @@ export default function App() {
                   <Route path="/search" element={<Search />} />
                   <Route path="/monitored" element={<Monitored />} />
                   <Route path="/favourites" element={<Favourites />} />
+                  <Route path="/more" element={<More />} />
                   <Route path="/logs" element={<Logs />} />
                   <Route path="/settings/:tab?" element={<SettingsPage />} />
                   <Route

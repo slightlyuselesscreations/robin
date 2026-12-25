@@ -1,9 +1,9 @@
-import { Trash2 } from 'lucide-react'
+import { Film, Trash2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Dialog, DialogBar, DialogBody, DialogContent, DialogFooter } from '@/components/ui/dialog'
 import { Label } from '@/components/ui/label'
 import { Spinner } from '@/components/ui/spinner'
 import { LIBRARY_NAME } from '@/lib/api'
@@ -33,36 +33,58 @@ export function ArrRemoveDialog() {
 
   return (
     <Dialog open={titles.length > 0} onOpenChange={(open) => (open ? null : close())}>
-      <DialogContent className="border-line bg-surface sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>Also remove from {apps}?</DialogTitle>
-        </DialogHeader>
-        <ul className="max-h-60 space-y-1 overflow-y-auto text-sm">
-          {titles.map((t) => (
-            <li key={`${t.kind}-${t.id}`} className={cn('truncate', LIBRARY_CLASS[t.library])}>
-              {t.title}
-            </li>
-          ))}
-        </ul>
-        <Label className="flex items-center gap-2 text-sm text-ink-dim">
-          <Checkbox checked={deleteFiles} onCheckedChange={(on) => setDeleteFiles(on === true)} />
-          Delete files too
-        </Label>
-        <div className="flex justify-end gap-2">
-          <Button variant="ghost" onClick={close} disabled={remove.isPending}>
+      <DialogContent>
+        <DialogBar icon={Film} title={`Also remove from ${apps}?`} />
+        <DialogBody className="space-y-4 text-sm">
+          <ul className="divide-y divide-line rounded-card border border-line">
+            {titles.map((t) => (
+              <li
+                key={`${t.kind}-${t.id}`}
+                className="flex min-h-11 items-center justify-between gap-3 px-4 py-2"
+              >
+                <span className="min-w-0 font-medium text-ink">{t.title}</span>
+                <span className={cn('shrink-0', LIBRARY_CLASS[t.library])}>
+                  {LIBRARY_NAME[t.library]}
+                </span>
+              </li>
+            ))}
+          </ul>
+          <DeleteFiles checked={deleteFiles} onChange={setDeleteFiles} />
+        </DialogBody>
+        <DialogFooter>
+          <Button variant="outline" onClick={close} disabled={remove.isPending}>
             Keep
           </Button>
           <Button
             variant="destructive"
             disabled={remove.isPending}
             onClick={() => remove.mutate({ titles, deleteFiles }, { onSettled: close })}
-            className="gap-2"
           >
-            {remove.isPending ? <Spinner className="size-4" /> : <Trash2 className="size-4" />}
+            {remove.isPending ? <Spinner /> : <Trash2 />}
             Remove
           </Button>
-        </div>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
+  )
+}
+
+export function DeleteFiles({
+  checked,
+  onChange,
+}: {
+  checked: boolean
+  onChange: (on: boolean) => void
+}) {
+  return (
+    <Label className="flex min-h-11 items-center gap-3 font-normal">
+      <Checkbox checked={checked} onCheckedChange={(on) => onChange(on === true)} />
+      <span>
+        <span className="block font-medium text-ink">Delete files too</span>
+        <span className="mt-0.5 block text-ink-dim">
+          What is already downloaded goes from the disk
+        </span>
+      </span>
+    </Label>
   )
 }

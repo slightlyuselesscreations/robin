@@ -136,6 +136,12 @@ async def add_series_to_library(manga_id: int) -> dict[str, Any]:
     return await suwayomi.add_to_library(db.get_settings(), manga_id)
 
 
+@router.post("/comics/series/{manga_id}/download", status_code=204)
+async def download_series(manga_id: int) -> None:
+    """Every issue Suwayomi does not have yet, downloaded."""
+    await suwayomi.download_all(db.get_settings(), manga_id)
+
+
 def reported(settings: db.Settings, row: dict[str, Any]) -> dict[str, Any]:
     """A monitored series as the API reports it, `tracking` while Suwayomi holds it."""
     return {**row, "status": "tracking"} if db.comic_tracked(settings, row) else row

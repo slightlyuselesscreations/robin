@@ -213,6 +213,22 @@ export function useTracked(): Watched[] {
     .map((w) => (w.category === 'screens' ? { ...w, library: libraryOf(inLibrary, w.to) } : w))
 }
 
+/** How many Monitored lists in each category shown, which leaves out what was cleared there. */
+export function useMonitoredCounts(): Partial<Record<CategoryKey, number>> {
+  const categories = useTrackedCategories()
+  const lists = useQueries({
+    queries: categories.map((c) => ({ queryKey: c.query.queryKey, queryFn: c.query.queryFn })),
+  })
+  return Object.fromEntries(
+    categories.map((c, i) => {
+      const rows = ((lists[i]?.data ?? []) as { cleared_at: string | null }[]).filter(
+        (row) => !row.cleared_at,
+      )
+      return [c.key, c.key === 'screens' ? oneUndated(rows as Reminder[]).length : rows.length]
+    }),
+  )
+}
+
 /** Whether what `useTracked` reads, and with `upcoming` what `useUpcoming` reads, is still on its
  * way, so a panel does not read as empty before it is. */
 export function useOverviewLoading(upcoming = false): boolean {

@@ -28,7 +28,7 @@ KIND: dict[App, tmdb.Kind] = {"radarr": "movie", "sonarr": "tv"}
 
 TIMEOUT = 30.0
 TTL = 3600
-LIBRARY_KEY = "arr:library:v3"
+LIBRARY_KEY = "arr:library:v4"
 CALENDAR_KEY = "arr:calendar:v2"
 # A fixed window, widen it if the Calendar panel is paged further.
 CALENDAR_AHEAD = timedelta(days=120)
@@ -96,7 +96,8 @@ def _ahead(app: App, item: dict[str, Any]) -> bool:
 
 async def holdings(settings: db.Settings) -> list[dict[str, Any]]:
     """Every title either library holds: its `movie-<id>` or `tv-<id>` key, the app holding it,
-    its id there and whether it has a release ahead. An app that cannot be read is left out."""
+    its id there, whether it has a release ahead and a show's episodes on disk by season. An app
+    that cannot be read is left out."""
 
     async def held(app: App) -> list[dict[str, Any]]:
         if not ready(settings, app):
@@ -112,6 +113,11 @@ async def holdings(settings: db.Settings) -> list[dict[str, Any]]:
                 "app": app,
                 "id": int(i["id"]),
                 "ahead": _ahead(app, i),
+                "files": {
+                    str(s["seasonNumber"]): int(s["statistics"].get("episodeFileCount") or 0)
+                    for s in i.get("seasons") or []
+                    if s.get("statistics")
+                },
             }
             for i in items
             if i.get("tmdbId")
@@ -129,6 +135,13 @@ async def holdings(settings: db.Settings) -> list[dict[str, Any]]:
 async def library(settings: db.Settings) -> dict[str, App]:
     """Every title either library holds, as `movie-<id>` or `tv-<id>`, and which one."""
     return {h["key"]: h["app"] for h in await holdings(settings)}
+
+
+async def episode_files(settings: db.Settings, tmdb_id: int) -> dict[str, int]:
+    """How many episodes of each season Sonarr has on disk, empty for a show it does not hold."""
+    key = f"tv-{tmdb_id}"
+    held = next((h for h in await holdings(settings) if h["key"] == key), None)
+    return held["files"] if held else {}
 
 
 async def monitor_library() -> int:

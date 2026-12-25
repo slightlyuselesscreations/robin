@@ -59,7 +59,7 @@ function ScopedSearch() {
   return (
     <form
       role="search"
-      className="ml-auto flex w-full max-w-md items-center rounded-md shadow-raised"
+      className="flex h-10 w-[25rem] max-w-[60%] shrink-0 items-center rounded-md border border-line-strong bg-surface focus-within:border-accent"
       onSubmit={(event) => {
         event.preventDefault()
         const trimmed = term.trim()
@@ -86,7 +86,7 @@ function ScopedSearch() {
       >
         <SelectTrigger
           aria-label="Category"
-          className="h-9 shrink-0 rounded-r-none border-line border-r-0 bg-surface text-sm text-ink shadow-none"
+          className="h-full! shrink-0 rounded-r-none border-0 border-r border-line-strong bg-transparent text-sm text-ink shadow-none dark:bg-transparent"
         >
           <SelectValue placeholder="Category" />
         </SelectTrigger>
@@ -109,13 +109,13 @@ function ScopedSearch() {
       </Select>
 
       <div className="relative flex-1">
-        <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-ink-faint" />
+        <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-ink-dim" />
         <Input
           value={term}
           onChange={(event) => setTerm(event.target.value)}
           placeholder={label}
           aria-label={label}
-          className="h-9 rounded-l-none border-line bg-surface pr-9 pl-9 text-sm shadow-none placeholder:text-ink-faint"
+          className="h-full rounded-l-none border-0 bg-transparent pr-9 pl-9 text-sm shadow-none focus-visible:ring-0 dark:bg-transparent"
         />
         {term ? (
           <button
@@ -130,7 +130,7 @@ function ScopedSearch() {
                 else navigate('/')
               }
             }}
-            className="absolute top-1/2 right-2 -translate-y-1/2 rounded-sm p-1 text-ink-faint hover:text-ink"
+            className="absolute top-1/2 right-2 -translate-y-1/2 rounded-sm p-1 text-ink-dim hover:text-ink"
           >
             <X className="size-3.5" />
           </button>

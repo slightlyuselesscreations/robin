@@ -116,4 +116,10 @@ async def discover(
 
 @router.get("/{kind}/{tmdb_id}")
 async def title(kind: Kind, tmdb_id: int) -> dict[str, Any]:
-    return await tmdb.title(db.get_settings(), kind, tmdb_id)
+    settings = db.get_settings()
+    found = await tmdb.title(settings, kind, tmdb_id)
+    if found["season_list"]:
+        files = await arr.episode_files(settings, tmdb_id)
+        for season in found["season_list"]:
+            season["files"] = files.get(str(season["number"]))
+    return found

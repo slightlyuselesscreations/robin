@@ -185,14 +185,16 @@ async def _send(release: dict[str, Any], request: dict[str, Any], held: bool = F
     await prowlarr.grab(release)
 
 
-async def grab_picked(game: dict[str, Any], guid: str) -> bool:
+async def grab_picked(game: dict[str, Any], guid: str, q: str = "") -> bool:
     """Grab a release the user picked from a search, monitoring the game first when it is not,
     so it is sent, told and followed as any grab is, once ever. False when the game already
     has its release.
 
-    The browser only holds the release's guid, so it is found again in a fresh search.
+    The browser only holds the release's guid, so it is found again in a fresh search, by `q`
+    when that listed it.
     """
-    listed = await prowlarr.raw(filters.search_term_for(game["name"]))
+    term = filters.search_term_for(q) or filters.search_term_for(game["name"])
+    listed = await prowlarr.raw(term)
     release = next((r for r in listed if r.get("guid") == guid), None)
     if release is None:
         raise upstream.UpstreamError("Prowlarr no longer lists the release")

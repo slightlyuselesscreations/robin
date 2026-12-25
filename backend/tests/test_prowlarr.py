@@ -204,6 +204,22 @@ async def test_a_picked_release_monitors_the_game_and_is_grabbed_once(
     assert (await client.post("/api/prowlarr/grab", json=pick)).status_code == 409
 
 
+async def test_other_words_are_searched_for_and_grabbed_by(
+    client: AsyncClient, prowlarr_stub: Stub
+) -> None:
+    configured()
+    db.upsert_games([{"igdb_id": 1877, "name": "Cyberpunk 2077", "platforms": ["PC"]}])
+    seen = prowlarr_stub(lambda r: httpx.Response(200, json=RELEASES if r.method == "GET" else {}))
+    found = await client.get("/api/prowlarr/search", params={"igdb_id": 1877, "q": "cyber: punk"})
+    assert found.json()["term"] == "cyber punk"
+    pick = {"igdb_id": 1877, "guid": "a", "q": "cyber: punk"}
+    assert (await client.post("/api/prowlarr/grab", json=pick)).status_code == 204
+    assert {r.url.params["query"] for r in seen if r.method == "GET"} == {"cyber punk"}
+    # Nothing left of the words is the game's own name again, never everything lately listed.
+    found = await client.get("/api/prowlarr/search", params={"igdb_id": 1877, "q": "!?"})
+    assert found.json()["term"] == "Cyberpunk 2077"
+
+
 async def test_a_console_game_is_not_searched(client: AsyncClient, prowlarr_stub: Stub) -> None:
     configured()
     db.upsert_games([{"igdb_id": 7, "name": "Console Only", "platforms": ["PS5"]}])

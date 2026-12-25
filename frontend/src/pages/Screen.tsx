@@ -175,7 +175,41 @@ export function Screen() {
 
   return (
     <Page>
-      <PageHeader title="Screens" icon={Clapperboard}>
+      <PageHeader
+        title="Screens"
+        icon={Clapperboard}
+        options={
+          <Options controls={controls} header={HEADER_CONTROLS}>
+            <ViewSwitch value={view} onChange={(next) => set({ view: next })} />
+            <Control label="Genre">
+              <FilterSelect
+                value={filters.genre}
+                all="All genres"
+                options={genreOptions ?? []}
+                onChange={(genre) => set({ genre })}
+              />
+            </Control>
+            <Control label="Language">
+              <FilterSelect
+                value={filters.language}
+                all="All languages"
+                options={languageOptions ?? []}
+                onChange={(language) => set({ language })}
+              />
+            </Control>
+            {type !== 'tv' && releaseOptions.length > 1 ? (
+              <Control label="Release">
+                <FilterSelect
+                  value={filters.release}
+                  all="All releases"
+                  options={releaseOptions}
+                  onChange={(next) => set({ release: next })}
+                />
+              </Control>
+            ) : null}
+          </Options>
+        }
+      >
         <Segmented
           label="Type"
           options={[...TYPES]}
@@ -188,35 +222,6 @@ export function Screen() {
           value={pickOf(values.order, ORDER)}
           onChange={(order) => set({ order })}
         />
-        <Options controls={controls} header={HEADER_CONTROLS}>
-          <ViewSwitch value={view} onChange={(next) => set({ view: next })} />
-          <Control label="Genre">
-            <FilterSelect
-              value={filters.genre}
-              all="All genres"
-              options={genreOptions ?? []}
-              onChange={(genre) => set({ genre })}
-            />
-          </Control>
-          <Control label="Language">
-            <FilterSelect
-              value={filters.language}
-              all="All languages"
-              options={languageOptions ?? []}
-              onChange={(language) => set({ language })}
-            />
-          </Control>
-          {type !== 'tv' && releaseOptions.length > 1 ? (
-            <Control label="Release">
-              <FilterSelect
-                value={filters.release}
-                all="All releases"
-                options={releaseOptions}
-                onChange={(next) => set({ release: next })}
-              />
-            </Control>
-          ) : null}
-        </Options>
       </PageHeader>
 
       {titles.isPending ? (

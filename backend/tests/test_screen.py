@@ -168,6 +168,11 @@ def tmdb_stub(monkeypatch: pytest.MonkeyPatch) -> list[httpx.Request]:
                     "name": "House of the Dragon",
                     "first_air_date": "2022-08-21",
                     "poster_path": "/p.jpg",
+                    "seasons": [
+                        {"season_number": 0, "episode_count": 9, "air_date": "2022-01-01"},
+                        {"season_number": 1, "episode_count": 10, "air_date": "2022-08-21"},
+                        {"season_number": 3, "episode_count": 8, "air_date": "2026-11-02"},
+                    ],
                     "next_episode_to_air": {
                         "air_date": "2026-11-02",
                         "season_number": 3,
@@ -252,6 +257,10 @@ async def test_a_show_is_listed_and_detailed(
     detail = (await client.get("/api/screens/tv/1399")).json()
     assert detail["date"] == "2026-11-02"
     assert detail["next_episode"]["season"] == 3
+    assert [(s["number"], s["episodes"], s["files"]) for s in detail["season_list"]] == [
+        (3, 8, None),
+        (1, 10, None),
+    ], "newest first, no specials, and nothing on disk without Sonarr"
     assert detail["certification"] == "TV-MA"
     assert detail["makers"] == [{"id": 9, "name": "Ryan Condal"}]
     assert detail["watch"]["stream"] == ["Max"]

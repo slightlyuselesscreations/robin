@@ -48,7 +48,15 @@ export function Favourites() {
 
   return (
     <Page>
-      <PageHeader title="Favourites" icon={Star}>
+      <PageHeader
+        title="Favourites"
+        icon={Star}
+        options={
+          <Options controls={controls} header={['type']}>
+            <ViewSwitch value={view} onChange={(next) => controls.set({ view: next })} />
+          </Options>
+        }
+      >
         <Segmented
           label="Category"
           options={[
@@ -63,9 +71,6 @@ export function Favourites() {
           value={only ?? 'all'}
           onChange={(type) => controls.set({ type })}
         />
-        <Options controls={controls} header={['type']}>
-          <ViewSwitch value={view} onChange={(next) => controls.set({ view: next })} />
-        </Options>
       </PageHeader>
 
       {wait.waiting ? (
@@ -73,7 +78,7 @@ export function Favourites() {
       ) : listed.every((c) => !of(c).length) ? (
         <Notice>No favourites yet.</Notice>
       ) : (
-        <div className="space-y-12">
+        <div className="space-y-6">
           {listed.map((category) => (
             <Group
               key={category}
@@ -91,7 +96,12 @@ export function Favourites() {
                       icon={KIND_ICON[kind]}
                       count={items.length}
                     >
-                      <Items items={items.map(item)} view={view} />
+                      <Items
+                        items={items.map(item)}
+                        view={view}
+                        compact={view === 'cover'}
+                        rows={2}
+                      />
                     </Section>
                   ) : null
                 })}

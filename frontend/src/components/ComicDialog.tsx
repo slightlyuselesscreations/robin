@@ -1,29 +1,31 @@
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
-import { LibraryBig, TriangleAlert } from 'lucide-react'
+import { BookOpen, Check, LibraryBig, TriangleAlert } from 'lucide-react'
 
 import {
-  Actions,
   CountdownButton,
   Fact,
   Facts,
   FavouriteFact,
-  ImageZoom,
-  Links,
-  MediaBanner,
+  ImageWindow,
+  MediaBar,
   MediaBody,
   MediaDialog,
   MediaFooter,
   MediaHead,
+  MediaSide,
   MonitorButton,
   OutLink,
+  Part,
+  SideLine,
   Summary,
+  Until,
 } from '@/components/MediaDialog'
-import { FlightNotice } from '@/components/MediaCard'
+import { Artwork, FlightNotice } from '@/components/MediaCard'
 import { OpenInSuwayomi } from '@/components/SeriesDialog'
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
-import { Tip } from '@/components/Page'
+import { Clip } from '@/components/Page'
 import {
   COMIC_STATE,
   STATE_LABEL,
@@ -32,7 +34,6 @@ import {
   type MonitoredComic,
   api,
   errorText,
-  imageSrc,
 } from '@/lib/api'
 import { useSettings } from '@/lib/categories'
 import {
@@ -45,6 +46,7 @@ import {
 } from '@/lib/items'
 import { useComic, useComicMonitor } from '@/lib/monitor'
 import { useDialogParam } from '@/lib/params'
+import { ahead } from '@/lib/utils'
 
 /**
  * Any issue, `?comic=<issue id>`, away from the Comics page, which opens the issues it lists
@@ -70,7 +72,7 @@ export function AnyComicDialog() {
 const ROLES = ['Writer', 'Artist', 'Penciller', 'Inker', 'Colorist', 'Cover Artist', 'Letterer']
 
 /**
- * One issue, laid out like the game dialog. The listing gives the title and the cover at once.
+ * One issue. The listing gives the title and the cover at once.
  * The rest is read from Metron when it is opened, and kept until Metron edits the issue. A
  * series monitored from LOCG has nothing more to read.
  */
@@ -136,7 +138,7 @@ function Body({
       : (onSource.data?.url ?? null)
 
   const { start, stop } = useComicMonitor(onClose)
-  const [zoomed, setZoomed] = useState<{ src: string; name: string } | null>(null)
+  const [zoomed, setZoomed] = useState<number | null>(null)
 
   const data = detail.data
   const cover = comic.cover
@@ -144,160 +146,163 @@ function Body({
 
   return (
     <>
-      <MediaBanner image={cover} cover />
-
-      <MediaBody>
-        <MediaHead
-          art={cover}
-          shape="cover"
-          title={comic.title}
-          meta={[data?.name, comic.publisher, out ? `Out ${calendarDay(out)}` : null]}
-        >
-          {!readable ? null : data ? (
-            <Facts>
-              {ROLES.map((role) => (
-                <FavouriteFact
-                  key={role}
-                  label={role}
-                  category="comics"
-                  kind="person"
-                  refs={data.people?.[role]}
-                />
-              ))}
-              <FavouriteFact
-                label="Series"
-                category="comics"
-                kind="series"
-                refs={
-                  comic.series_id
-                    ? [{ id: comic.series_id, name: data.series ?? seriesOf(comic.title) }]
-                    : null
-                }
-              />
-              <FavouriteFact
-                label="Publisher"
-                category="comics"
-                kind="publisher"
-                refs={
-                  comic.publisher_id
-                    ? [{ id: comic.publisher_id, name: comic.publisher }]
-                    : data.publisher
-                      ? [data.publisher]
-                      : null
-                }
-              />
-              <Fact label="Imprint" value={data.imprint ? [data.imprint] : null} />
-              <Fact label="Story arc" value={data.story_arcs} />
-              <Fact label="First appearance" value={data.first_appearances} />
-              <FavouriteFact
-                label="Characters"
-                category="comics"
-                kind="character"
-                refs={data.characters}
-              />
-              <Fact label="Teams" value={data.teams} />
-              <FavouriteFact
-                label="Universe"
-                category="comics"
-                kind="universe"
-                refs={data.universes}
-              />
-            </Facts>
-          ) : detail.isError ? (
-            <p className="flex items-center gap-1.5 text-xs text-bad">
-              <TriangleAlert className="size-3.5" />
-              {errorText(detail.error, 'Could not read the issue')}
-            </p>
-          ) : (
-            <FlightNotice>Loading Metron data, please keep flying...</FlightNotice>
-          )}
-
-          <Links>
-            <OutLink href={comic.url}>
-              {fromMetron(comic) ? 'Metron' : 'League of Comic Geeks'}
-            </OutLink>
-            {comic.series_url ? <OutLink href={comic.series_url}>Series</OutLink> : null}
-          </Links>
-        </MediaHead>
-
+      <MediaBar icon={BookOpen} title={comic.title} />
+      <MediaBody
+        side={
+          <MediaSide
+            art={cover}
+            shape="cover"
+            title={comic.title}
+            links={
+              <>
+                <OutLink href={comic.url}>
+                  {fromMetron(comic) ? 'Metron' : 'League of Comic Geeks'}
+                </OutLink>
+                {comic.series_url ? <OutLink href={comic.series_url}>Series</OutLink> : null}
+              </>
+            }
+          >
+            <Until date={out ?? null} />
+            {comic.number === '1' ? <SideLine icon={BookOpen}>First issue</SideLine> : null}
+            {monitor?.suwayomi_id ? (
+              <SideLine icon={Check} className="font-medium text-good">
+                In Suwayomi
+              </SideLine>
+            ) : null}
+          </MediaSide>
+        }
+      >
+        <MediaHead title={comic.title} meta={[data?.name, comic.publisher]} />
         {data?.synopsis ? <Summary>{data.synopsis}</Summary> : null}
+        {!readable ? null : data ? (
+          <Facts>
+            {ROLES.map((role) => (
+              <FavouriteFact
+                key={role}
+                label={role}
+                category="comics"
+                kind="person"
+                refs={data.people?.[role]}
+              />
+            ))}
+            <FavouriteFact
+              label="Series"
+              category="comics"
+              kind="series"
+              refs={
+                comic.series_id
+                  ? [{ id: comic.series_id, name: data.series ?? seriesOf(comic.title) }]
+                  : null
+              }
+            />
+            <FavouriteFact
+              label="Publisher"
+              category="comics"
+              kind="publisher"
+              refs={
+                comic.publisher_id
+                  ? [{ id: comic.publisher_id, name: comic.publisher }]
+                  : data.publisher
+                    ? [data.publisher]
+                    : null
+              }
+            />
+            <Fact label="Imprint" value={data.imprint ? [data.imprint] : null} />
+            <Fact label="Story arc" value={data.story_arcs} />
+            <Fact label="First appearance" value={data.first_appearances} />
+            <FavouriteFact
+              label="Characters"
+              category="comics"
+              kind="character"
+              refs={data.characters}
+            />
+            <Fact label="Teams" value={data.teams} />
+            <FavouriteFact
+              label="Universe"
+              category="comics"
+              kind="universe"
+              refs={data.universes}
+            />
+          </Facts>
+        ) : detail.isError ? (
+          <p className="flex items-center gap-1.5 text-sm text-bad">
+            <TriangleAlert className="size-4" />
+            {errorText(detail.error, 'Could not read the issue')}
+          </p>
+        ) : (
+          <FlightNotice>Loading Metron data, please keep flying</FlightNotice>
+        )}
 
         {data?.variants.length ? (
-          <div className="grid grid-cols-4 content-start gap-2 sm:min-h-0 sm:flex-1 sm:grid-cols-6 sm:overflow-y-auto">
-            {data.variants.map((variant) => (
-              <Tip key={variant.image} content={variant.name} when={() => Boolean(variant.name)}>
+          <Part title="Variant covers" count={data.variants.length}>
+            <div className="grid grid-cols-3 gap-x-3 gap-y-4 md:grid-cols-[repeat(auto-fill,minmax(5.5rem,1fr))]">
+              {data.variants.map((variant, i) => (
                 <button
+                  key={variant.image}
                   type="button"
                   aria-label={`Enlarge ${variant.name || 'variant cover'}`}
-                  onClick={() => setZoomed({ src: variant.image, name: variant.name })}
-                  className="cursor-zoom-in overflow-hidden rounded-sm border border-line bg-base transition-colors hover:border-accent focus-visible:border-accent focus-visible:outline-none"
+                  onClick={() => setZoomed(i)}
+                  className="group min-w-0 cursor-zoom-in text-left"
                 >
-                  <img
-                    src={imageSrc(variant.image)}
-                    alt=""
-                    loading="lazy"
-                    className="aspect-[2/3] w-full object-cover"
-                  />
+                  <Artwork image={variant.image} shape="cover" />
+                  <Clip className="mt-1.5 text-xs text-ink-dim">{variant.name}</Clip>
                 </button>
-              </Tip>
-            ))}
-          </div>
+              ))}
+            </div>
+          </Part>
         ) : null}
-
-        <ImageZoom
-          src={zoomed?.src ?? null}
-          alt={zoomed?.name || `${comic.title} variant cover`}
-          onClose={() => setZoomed(null)}
-        />
-
-        <MediaFooter
-          status={
-            monitor
-              ? {
-                  state: COMIC_STATE[monitor.status],
-                  origin: monitor.origin,
-                  text: STATE_LABEL[COMIC_STATE[monitor.status]],
-                }
-              : null
-          }
-        >
-          <Actions>
-            <MonitorButton
-              monitored={monitor !== null}
-              pending={busy}
-              disabled={!monitor && !out}
-              onMonitor={() => out && start.mutate({ comic, week: out })}
-              onStop={() => monitor && stop.mutate(monitor)}
-            />
-            {settings.data?.suwayomi_ready && !monitor?.suwayomi && out ? (
-              <Button
-                variant="ghost"
-                onClick={() => start.mutate({ comic, week: out, suwayomi: true })}
-                disabled={busy}
-                className="gap-2 text-ink-dim hover:text-accent"
-              >
-                {start.isPending ? (
-                  <Spinner className="size-4" />
-                ) : (
-                  <LibraryBig className="size-4" />
-                )}
-                Add to Suwayomi
-              </Button>
-            ) : null}
-            {suwayomiHref ? <OpenInSuwayomi href={suwayomiHref} /> : null}
-            <CountdownButton
-              target={{
-                category: 'comics',
-                target: `comic=${comic.id}`,
-                title: comic.title,
-                image: comic.cover,
-                tag: comicTag(comic),
-                date: out ?? null,
-              }}
-            />
-          </Actions>
-        </MediaFooter>
       </MediaBody>
+
+      <ImageWindow
+        name={`${comic.title} variant cover`}
+        images={(data?.variants ?? []).map((v) => ({ src: v.image, name: v.name }))}
+        at={zoomed}
+        onAt={setZoomed}
+      />
+
+      <MediaFooter
+        status={
+          monitor
+            ? {
+                state: COMIC_STATE[monitor.status],
+                origin: monitor.origin,
+                text:
+                  COMIC_STATE[monitor.status] === 'waiting' && ahead(out ?? null)
+                    ? `Waiting for ${calendarDay(out ?? null)}`
+                    : STATE_LABEL[COMIC_STATE[monitor.status]],
+              }
+            : null
+        }
+      >
+        <CountdownButton
+          target={{
+            category: 'comics',
+            target: `comic=${comic.id}`,
+            title: comic.title,
+            image: comic.cover,
+            tag: comicTag(comic),
+            date: out ?? null,
+          }}
+        />
+        {settings.data?.suwayomi_ready && !monitor?.suwayomi && out ? (
+          <Button
+            variant="outline"
+            onClick={() => start.mutate({ comic, week: out, suwayomi: true })}
+            disabled={busy}
+          >
+            {start.isPending ? <Spinner /> : <LibraryBig />}
+            Add to Suwayomi
+          </Button>
+        ) : null}
+        {suwayomiHref ? <OpenInSuwayomi href={suwayomiHref} /> : null}
+        <MonitorButton
+          monitored={monitor !== null}
+          pending={busy}
+          disabled={!monitor && !out}
+          onMonitor={() => out && start.mutate({ comic, week: out })}
+          onStop={() => monitor && stop.mutate(monitor)}
+        />
+      </MediaFooter>
     </>
   )
 }

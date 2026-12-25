@@ -1,21 +1,28 @@
+import type { UseQueryResult } from '@tanstack/react-query'
 import {
+  ArrowRight,
   ArrowLeft,
   ChevronDown,
   ExternalLink,
   Hourglass,
   Eye,
   EyeOff,
+  ImageIcon,
+  type LucideIcon,
+  RefreshCw,
   SquareArrowOutUpRight,
   Star,
+  TriangleAlert,
 } from 'lucide-react'
-import { Fragment, useState } from 'react'
+import { useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 
-import { Artwork, TitleText } from '@/components/MediaCard'
-import { Clip, StateIcon } from '@/components/Page'
+import { Loading } from '@/components/Loading'
+import { Artwork } from '@/components/MediaCard'
+import { StateIcon } from '@/components/Page'
 import { Button } from '@/components/ui/button'
 import { ButtonGroup } from '@/components/ui/button-group'
-import { Dialog, DialogClose, DialogContent, DialogTitle } from '@/components/ui/dialog'
+import { Dialog, DialogBar, DialogBody, DialogContent, DialogFooter } from '@/components/ui/dialog'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -42,26 +49,22 @@ import type {
   Ref,
   State,
 } from '@/lib/api'
-import { LIBRARY_NAME, imageSrc } from '@/lib/api'
+import { LIBRARY_NAME, errorText, imageSrc } from '@/lib/api'
+import { LIBRARY_CLASS } from '@/lib/arr'
 import { favouriteParam, useFavourite, useFavourites, useMakerFilter } from '@/lib/favourites'
 import type { Shape } from '@/lib/items'
 import { useDialogBack, withParam } from '@/lib/params'
 import { useAddCountdown } from '@/lib/countdowns'
 import { usePop } from '@/lib/motion'
-import { ahead, cn } from '@/lib/utils'
+import { ahead, cn, countdown, daysTo, localDay, longDay } from '@/lib/utils'
+
+const WINDOW = 'md:h-[min(47.5rem,92dvh)] md:max-w-[67.5rem]'
 
 /**
- * The dialog an item opens in, for every category. Top to bottom: a banner, the head (art,
- * title, meta line, facts, links), a summary, anything the category adds, then the footer
- * with the status line and the actions.
- *
- * From a tablet up everything is sized to the viewport so the dialog never scrolls. The head
- * and the footer are fixed. The banner, the summary and the extras shrink or drop out as the
- * window gets shorter, driven by min-height media queries. A phone's width wraps the chips and
- * the facts onto lines those queries cannot foresee, so there the dialog stacks at natural
- * height and scrolls instead, with the summary whole and every extra shown.
- *
- * Opened from another dialog, a Back above everything else returns to it.
+ * The window an item opens in, for every category. Its header bar names the item, `MediaBar`.
+ * `MediaBody` is what scrolls: on the left the cover, how long is left and the links,
+ * `MediaSide`, on the right what the item is, and on a phone the one above the other. The
+ * footer bar has what Robin is doing with it and the actions, `MediaFooter`.
  */
 export function MediaDialog({
   open,
@@ -72,77 +75,109 @@ export function MediaDialog({
   onClose: () => void
   children: React.ReactNode
 }) {
-  const back = useDialogBack()
   return (
     <Dialog open={open} onOpenChange={(next) => (next ? undefined : onClose())}>
-      <DialogContent
-        showCloseButton
-        className="block max-h-[94dvh] w-[96vw] gap-0 overflow-y-auto overscroll-contain border-line bg-surface p-0 sm:flex sm:max-w-4xl sm:flex-col sm:overflow-hidden lg:max-w-6xl 2xl:max-w-7xl"
-      >
-        {back ? (
-          <div className="shrink-0 px-5 pt-4 sm:px-6">
-            <button
-              type="button"
-              onClick={back}
-              className="inline-flex items-center gap-1.5 text-xs text-ink-dim hover:text-ink focus-visible:outline-accent"
-            >
-              <ArrowLeft className="size-3.5" />
-              Back
-            </button>
-          </div>
-        ) : null}
-        {children}
-      </DialogContent>
+      <DialogContent className={WINDOW}>{children}</DialogContent>
     </Dialog>
   )
 }
 
-/**
- * `cover` is for art that is a portrait cover rather than a wide backdrop: the banner runs
- * taller and shows the top of the cover, where the title and the figure usually are.
- */
-export function MediaBanner({ image, cover = false }: { image: string | null; cover?: boolean }) {
+/** Opened from another window, its Back returns to that one. */
+export function MediaBar({ icon, title }: { icon: LucideIcon; title: string }) {
+  return <DialogBar icon={icon} title={title} onBack={useDialogBack()} />
+}
+
+/** The window while its item is on the way, and when it could not be read. */
+export function MediaWait({
+  icon,
+  title,
+  source,
+  query,
+}: {
+  icon: LucideIcon
+  title: string
+  /** Who is asked for it. */
+  source: string
+  query: Pick<UseQueryResult, 'isError' | 'error' | 'refetch' | 'isFetching'>
+}) {
   return (
-    <div
-      className={cn(
-        'relative shrink-0 overflow-hidden',
-        cover
-          ? 'h-24 max-sm:h-32 sm:vh760:h-36 sm:vh900:h-48 sm:vh1050:h-64'
-          : 'h-16 max-sm:h-24 sm:vh760:h-28 sm:vh900:h-36 sm:vh1050:h-48',
-      )}
-    >
-      {image ? (
-        <img
-          src={imageSrc(image)}
-          alt=""
-          className={cn(
-            'h-full w-full object-cover',
-            cover ? 'scale-105 object-[center_20%] opacity-50 blur-[2px]' : 'opacity-45',
-          )}
-        />
+    <>
+      <MediaBar icon={icon} title={title} />
+      <DialogBody className="flex flex-col items-center justify-center gap-4 text-center">
+        {query.isError && !query.isFetching ? (
+          <>
+            <TriangleAlert className="size-8 text-bad" />
+            <p className="max-w-[44ch] text-base font-medium text-ink">
+              {errorText(query.error, `${source} is unreachable`)}
+            </p>
+            <Button variant="outline" onClick={() => void query.refetch()} className="max-md:h-11">
+              <RefreshCw />
+              Try now
+            </Button>
+          </>
+        ) : (
+          <>
+            <Loading className="h-24" />
+            <p className="text-sm text-ink-dim">Loading {source} data, please keep flying</p>
+          </>
+        )}
+      </DialogBody>
+    </>
+  )
+}
+
+export function MediaBody({
+  side,
+  children,
+}: {
+  side: React.ReactNode
+  children: React.ReactNode
+}) {
+  return (
+    <DialogBody className="p-0 md:p-0">
+      <div className="md:grid md:min-h-full md:grid-cols-[18.75rem_minmax(0,1fr)]">
+        <div className="flex flex-wrap items-start gap-4 border-line bg-ground/45 p-4 max-md:border-b md:flex-col md:flex-nowrap md:border-r md:p-6">
+          {side}
+        </div>
+        <div className="flex min-w-0 flex-col gap-5 px-4 py-5 md:px-7 md:py-6">{children}</div>
+      </div>
+    </DialogBody>
+  )
+}
+
+/** One figure set large in accent, its unit small after it. */
+export function Figure({ value, unit }: { value: React.ReactNode; unit?: string }) {
+  return (
+    <p className="text-2xl leading-none font-bold tracking-tight text-accent md:text-[2.375rem]">
+      {value}
+      {unit ? <span className="ml-1.5 text-base tracking-normal">{unit}</span> : null}
+    </p>
+  )
+}
+
+/** How long is left until a day, YYYY-MM-DD, and the day. Without one, `label` as it is known. */
+export function Until({ date, label }: { date: string | null; label?: string | null }) {
+  if (!date) return <Figure value={label || 'TBA'} />
+  const day = localDay(date)
+  const days = daysTo(day)
+  return (
+    <>
+      {days > 1 ? (
+        <Figure value={days} unit="days" />
       ) : (
-        <div className="h-full w-full bg-raised" />
+        <Figure value={days < 0 ? 'Out' : countdown(days)} />
       )}
-      <div className="absolute inset-0 bg-gradient-to-t from-surface to-transparent" />
-    </div>
+      <p className="text-ink">{longDay(day)}</p>
+    </>
   )
 }
 
-export function MediaBody({ children }: { children: React.ReactNode }) {
-  return (
-    <div className="flex flex-col gap-4 p-5 sm:min-h-0 sm:flex-1 sm:overflow-hidden sm:p-6">
-      {children}
-    </div>
-  )
-}
-
-export function MediaHead({
+export function MediaSide({
   art,
   artLarge,
   shape,
   title,
-  library = null,
-  meta,
+  links,
   children,
 }: {
   art: string | null
@@ -150,23 +185,20 @@ export function MediaHead({
   artLarge?: string | null
   shape: Shape
   title: string
-  /** The Radarr or Sonarr library holding it, which colours the title. */
-  library?: Library | null
-  /** One line of facts joined with a middle dot. Empty parts are dropped. */
-  meta: React.ReactNode[]
+  links?: React.ReactNode
+  /** Beside the cover on a phone, under it on a wider screen. */
   children?: React.ReactNode
 }) {
   const [zoomed, setZoomed] = useState(false)
-  const parts = meta.filter(Boolean)
   return (
-    <div className="flex shrink-0 gap-4 sm:gap-6">
-      <div className="hidden w-28 shrink-0 vh620:block vh900:w-40">
+    <>
+      <div className="w-28 shrink-0 md:w-full">
         {art ? (
           <button
             type="button"
             aria-label={`Enlarge the cover of ${title}`}
             onClick={() => setZoomed(true)}
-            className="block w-full cursor-zoom-in rounded-card focus-visible:outline-accent"
+            className="block w-full cursor-zoom-in rounded-card"
           >
             <Artwork image={art} shape={shape} />
           </button>
@@ -174,93 +206,242 @@ export function MediaHead({
           <Artwork image={null} shape={shape} />
         )}
       </div>
-
-      <div className="min-w-0 flex-1 space-y-2.5">
-        <DialogTitle className="text-xl leading-tight font-semibold tracking-tight sm:text-2xl vh900:text-3xl">
-          <TitleText library={library}>{title}</TitleText>
-        </DialogTitle>
-        {parts.length ? (
-          <Clip className="text-sm text-ink-dim">
-            {parts.map((part, i) => (
-              <Fragment key={i}>
-                {i ? ' · ' : null}
-                {part}
-              </Fragment>
-            ))}
-          </Clip>
-        ) : null}
+      <div className="flex min-w-0 flex-1 flex-col gap-2 text-sm text-ink-dim md:w-full md:flex-none [&_svg]:size-4">
         {children}
       </div>
+      {links ? (
+        <div className="flex basis-full flex-wrap items-center gap-2 md:basis-auto">{links}</div>
+      ) : null}
+      {art ? (
+        <ImageWindow
+          name={title}
+          images={[{ src: artLarge ?? art }]}
+          at={zoomed ? 0 : null}
+          onAt={(at) => setZoomed(at !== null)}
+        />
+      ) : null}
+    </>
+  )
+}
 
-      <ImageZoom
-        src={zoomed ? (artLarge ?? art) : null}
-        alt={`${title} cover`}
-        onClose={() => setZoomed(false)}
-      />
+/** A line under the date, its icon first: the kind of release, the library holding it. */
+export function SideLine({
+  icon: Icon,
+  className,
+  children,
+}: {
+  icon: LucideIcon
+  className?: string
+  children: React.ReactNode
+}) {
+  return (
+    <p className={cn('flex items-center gap-2', className)}>
+      <Icon className="shrink-0" />
+      <span className="min-w-0">{children}</span>
+    </p>
+  )
+}
+
+export function MediaHead({
+  title,
+  library = null,
+  meta,
+  tagline,
+}: {
+  title: string
+  /** The Radarr or Sonarr library holding it, which colours the title. */
+  library?: Library | null
+  /** One line of facts. Empty parts are dropped. */
+  meta: (string | number | null | undefined | false)[]
+  tagline?: string | null
+}) {
+  const line = meta.filter(Boolean).join(', ')
+  return (
+    <div className="space-y-2">
+      <h3 className="text-xl leading-tight font-semibold tracking-tight text-balance text-ink md:text-2xl">
+        <span className={library ? LIBRARY_CLASS[library] : undefined}>{title}</span>
+      </h3>
+      {line ? <p className="text-base text-ink-dim">{line}</p> : null}
+      {tagline ? <p className="text-lg text-ink italic">{tagline}</p> : null}
     </div>
   )
 }
 
 /**
- * An image at the size of the window, stacked on top of the dialog. Radix dismisses the upper
- * layer first, so escape and a click outside close the image and leave the dialog open.
+ * Images at the size of the window, over the one they were opened from: one at a time, the
+ * others under it. The arrow keys step through them.
  */
-export function ImageZoom({
-  src,
-  alt,
-  onClose,
+export function ImageWindow({
+  name,
+  images,
+  at,
+  onAt,
 }: {
-  src: string | null
-  alt: string
-  onClose: () => void
+  name: string
+  images: { src: string; thumb?: string; name?: string }[]
+  /** The one shown, null while closed. */
+  at: number | null
+  onAt: (at: number | null) => void
 }) {
+  const shown = at === null ? undefined : images[at]
+  const step = (by: number) =>
+    at === null ? undefined : onAt((at + by + images.length) % images.length)
+  const label = shown?.name || name
+  const many = images.length > 1
   return (
-    <Dialog open={src !== null} onOpenChange={(next) => (next ? undefined : onClose())}>
+    <Dialog open={shown !== undefined} onOpenChange={(next) => (next ? undefined : onAt(null))}>
       <DialogContent
-        showCloseButton={false}
-        className="w-[94vw] max-w-[94vw] border-none bg-transparent p-0 shadow-none sm:max-w-[94vw]"
+        className={WINDOW}
+        onKeyDown={(event) => {
+          if (event.key === 'ArrowLeft') step(-1)
+          if (event.key === 'ArrowRight') step(1)
+        }}
       >
-        <DialogTitle className="sr-only">{alt}</DialogTitle>
-        <DialogClose asChild>
-          <button type="button" className="cursor-zoom-out" aria-label="Close">
+        <DialogBar
+          icon={ImageIcon}
+          title={many && at !== null ? `${label}, ${at + 1} of ${images.length}` : label}
+          onBack={() => onAt(null)}
+        />
+        <div className="relative flex min-h-0 flex-1 items-center justify-center bg-black">
+          {shown ? (
             <img
-              src={src ? imageSrc(src) : undefined}
-              alt={alt}
-              className="mx-auto max-h-[90dvh] max-w-full rounded-card border border-line"
+              src={imageSrc(shown.src)}
+              alt={label}
+              className="max-h-full max-w-full object-contain"
             />
-          </button>
-        </DialogClose>
+          ) : null}
+          {many ? (
+            <>
+              <Button
+                variant="outline"
+                size="icon"
+                aria-label="Previous"
+                onClick={() => step(-1)}
+                className="absolute left-3 bg-surface max-md:size-11 dark:bg-surface"
+              >
+                <ArrowLeft />
+              </Button>
+              <Button
+                variant="outline"
+                size="icon"
+                aria-label="Next"
+                onClick={() => step(1)}
+                className="absolute right-3 bg-surface max-md:size-11 dark:bg-surface"
+              >
+                <ArrowRight />
+              </Button>
+            </>
+          ) : null}
+        </div>
+        {many ? (
+          <div className="flex shrink-0 gap-2 overflow-x-auto border-t border-line bg-raised px-4 py-3">
+            {images.map((image, i) => (
+              <button
+                key={image.src}
+                type="button"
+                aria-label={image.name || `Picture ${i + 1}`}
+                aria-current={i === at}
+                onClick={() => onAt(i)}
+                className={cn(
+                  'h-12 shrink-0 overflow-hidden rounded-md border-2 first:ml-auto last:mr-auto',
+                  i === at ? 'border-accent' : 'border-transparent',
+                )}
+              >
+                <img
+                  src={imageSrc(image.thumb ?? image.src)}
+                  alt=""
+                  loading="lazy"
+                  className="h-full w-auto"
+                />
+              </button>
+            ))}
+          </div>
+        ) : null}
       </DialogContent>
     </Dialog>
   )
 }
 
+/** Something more in the window under its own small heading: screenshots, seasons, issues. */
+export function Part({
+  title,
+  count,
+  action,
+  children,
+}: {
+  title: string
+  count?: number
+  action?: React.ReactNode
+  children: React.ReactNode
+}) {
+  return (
+    <section className="space-y-2.5">
+      <div className="flex min-h-8 items-center gap-2">
+        <h4 className="text-xs font-semibold tracking-wider text-ink-dim uppercase">{title}</h4>
+        {count ? <span className="text-xs font-semibold text-accent">{count}</span> : null}
+        {action ? <div className="ml-auto">{action}</div> : null}
+      </div>
+      {children}
+    </section>
+  )
+}
+
 export function Facts({ children }: { children: React.ReactNode }) {
   return (
-    <dl className="grid grid-cols-1 gap-x-6 gap-y-1 text-xs sm:grid-cols-2 sm:text-sm">
+    <dl className="grid grid-cols-[5.5rem_minmax(0,1fr)] gap-x-4 gap-y-3 text-sm md:grid-cols-[6.5rem_minmax(0,1fr)]">
       {children}
     </dl>
+  )
+}
+
+const CHIP =
+  'inline-flex h-7 max-w-full items-center gap-1.5 rounded-md border border-line-strong bg-raised px-2.5 text-sm whitespace-nowrap max-md:h-11 max-md:px-3.5'
+
+/** How many of a fact's values show before the rest is asked for. */
+const FACTS_SHOWN = 8
+
+/** A fact as its label and a chip for each value, past the first few behind a last chip. */
+function FactRow({ label, children }: { label: string; children: React.ReactNode[] }) {
+  const [all, setAll] = useState(false)
+  // One more is shown rather than a chip saying there is one.
+  const cut = !all && children.length > FACTS_SHOWN + 1
+  return (
+    <>
+      <dt className="pt-1 text-ink-dim max-md:pt-3">{label}</dt>
+      {/* Relative so the keyboard only buttons after each name, absolute, stay by it. */}
+      <dd className="relative flex min-w-0 flex-wrap items-center gap-1.5">
+        {cut ? children.slice(0, FACTS_SHOWN) : children}
+        {cut ? (
+          <button
+            type="button"
+            onClick={() => setAll(true)}
+            className={cn(CHIP, 'text-ink-dim hover:text-ink')}
+          >
+            {children.length - FACTS_SHOWN} more
+          </button>
+        ) : null}
+      </dd>
+    </>
   )
 }
 
 export function Fact({ label, value }: { label: string; value?: string[] | null }) {
   if (!value?.length) return null
   return (
-    <div className="flex gap-2">
-      <dt className="shrink-0 text-accent">{label}</dt>
-      <dd className="min-w-0 flex-1">
-        <Clip className="text-ink-dim">{value.join(', ')}</Clip>
-      </dd>
-    </div>
+    <FactRow label={label}>
+      {[...new Set(value)].map((one) => (
+        <span key={one} className={cn(CHIP, 'text-ink')}>
+          <span className="truncate">{one}</span>
+        </span>
+      ))}
+    </FactRow>
   )
 }
 
 /**
  * A fact naming what releases come from: developers, a cast, authors. Each name opens its
- * favourite's dialog in place of this one, and its star adds or removes it, beside Always hide
- * and Always show, lit while it is.
- * A favourite's star is always shown, any other's only while the name is hovered or focused.
- * A right click offers the favourite's own menu.
+ * favourite's window in place of this one, its star filled while it is one. Hovering it adds or
+ * removes it, or always hides or shows it, and a right click offers the favourite's own menu.
  */
 export function FavouriteFact({
   label,
@@ -274,20 +455,12 @@ export function FavouriteFact({
   refs?: Ref[] | null
 }) {
   if (!refs?.length) return null
-  // Cut like any other line, but with no tooltip of its own: hovering a name opens its card.
   return (
-    <div className="flex gap-2">
-      <dt className="shrink-0 text-accent">{label}</dt>
-      {/* Relative so the keyboard only buttons after each name, absolute, stay in its clip. */}
-      <dd className="relative min-w-0 flex-1 truncate text-ink-dim">
-        {refs.map((ref, i) => (
-          <Fragment key={ref.id}>
-            {i > 0 ? ', ' : null}
-            <FavouriteName entity={{ category, kind, id: ref.id }} name={ref.name} />
-          </Fragment>
-        ))}
-      </dd>
-    </div>
+    <FactRow label={label}>
+      {refs.map((ref) => (
+        <FavouriteName key={ref.id} entity={{ category, kind, id: ref.id }} name={ref.name} />
+      ))}
+    </FactRow>
   )
 }
 
@@ -347,17 +520,15 @@ function FavouriteName({
         <Tooltip>
           <TooltipTrigger asChild>
             <ContextMenuTrigger asChild>
-              <Link
-                to={to}
-                className="hover:text-ink focus-visible:text-ink focus-visible:outline-none"
-              >
-                {name}
-                {favourite ? (
-                  <Star
-                    aria-hidden
-                    className="ml-1 inline size-3.5 fill-star align-[-0.125em] text-star"
-                  />
-                ) : null}
+              <Link to={to} className={cn(CHIP, 'text-ink hover:border-ink-faint')}>
+                <Star
+                  aria-hidden
+                  className={cn(
+                    'size-3.5 shrink-0',
+                    favourite ? 'fill-star text-star' : 'text-ink-dim',
+                  )}
+                />
+                <span className="truncate">{name}</span>
               </Link>
             </ContextMenuTrigger>
           </TooltipTrigger>
@@ -391,68 +562,47 @@ function FavouriteName({
   )
 }
 
-export function Links({ children }: { children: React.ReactNode }) {
-  return <div className="flex flex-wrap items-center gap-3">{children}</div>
-}
-
-/** `accent` is for the one link that leads to where the item now lives. */
-export function OutLink({
-  href,
-  accent = false,
-  children,
-}: {
-  href: string
-  accent?: boolean
-  children: React.ReactNode
-}) {
+export function OutLink({ href, children }: { href: string; children: React.ReactNode }) {
   return (
     <a
       href={href}
       target="_blank"
       rel="noreferrer"
-      className={cn(
-        'inline-flex items-center gap-1 text-2xs',
-        accent ? 'text-accent hover:text-accent-hi' : 'text-ink-faint hover:text-accent',
-      )}
+      className={cn(CHIP, 'text-ink hover:border-ink-faint')}
     >
-      {children} <ExternalLink className="size-3" />
+      <span className="truncate">{children}</span>
+      <ExternalLink className="size-3 shrink-0" />
     </a>
   )
 }
 
-/** The summary gives way first as the window gets shorter. */
 export function Summary({ children }: { children: React.ReactNode }) {
   return (
-    <p className="shrink-0 text-base leading-relaxed text-ink-dim sm:line-clamp-2 sm:vh700:line-clamp-3 sm:vh900:line-clamp-5">
+    <p className="max-w-[68ch] text-base leading-relaxed whitespace-pre-line text-ink">
       {children}
     </p>
   )
 }
 
+/** The footer bar: what Robin is doing with the item and why it monitors it, then the actions. */
 export function MediaFooter({
   status,
   children,
 }: {
-  /** What Robin is doing with this item, one line above the actions, and why it monitors it. */
   status?: { state: State; text: React.ReactNode; origin?: Origin | null } | null
   children: React.ReactNode
 }) {
   return (
-    <div className="mt-auto shrink-0 space-y-3 border-t border-line pt-4">
-      {status ? (
-        <p
-          className={cn(
-            'flex min-w-0 items-center gap-2 text-xs whitespace-nowrap',
-            status.state === 'found' ? 'text-good' : 'text-ink-dim',
-          )}
-        >
-          <StateIcon state={status.state} />
-          {status.text}
-          {status.origin !== undefined ? <OriginNote origin={status.origin} /> : null}
-        </p>
-      ) : null}
+    <DialogFooter>
+      <div className="mr-auto flex min-w-0 flex-1 items-center gap-2 text-sm max-md:basis-full md:min-w-60">
+        {status ? <StateIcon state={status.state} /> : <EyeOff className="size-4 text-ink-dim" />}
+        <div className="flex min-w-0 flex-wrap items-center gap-x-1.5">
+          <span className="font-medium text-ink">{status?.text ?? 'Not monitored'}</span>
+          {status?.origin !== undefined ? <OriginNote origin={status.origin} /> : null}
+        </div>
+      </div>
       {children}
-    </div>
+    </DialogFooter>
   )
 }
 
@@ -461,10 +611,10 @@ export function MediaFooter({
 function OriginNote({ origin }: { origin: Origin | null }) {
   const [params] = useSearchParams()
   const favourites = useFavourites()
-  if (origin === null) return <span className="text-ink-faint">· monitored from you</span>
+  if (origin === null) return <span className="text-ink-dim">Monitored from you</span>
   if (origin.kind !== 'favourite') {
     const app = origin.kind === 'suwayomi' ? 'Suwayomi' : LIBRARY_NAME[origin.kind]
-    return <span className="text-ink-faint">· monitored from {app}</span>
+    return <span className="text-ink-dim">Monitored from {app}</span>
   }
   const star = favourites.data?.find((f) => f.id === origin.id)
   const name = (
@@ -476,12 +626,12 @@ function OriginNote({ origin }: { origin: Origin | null }) {
   const next = new URLSearchParams(params)
   for (const key of ITEM_PARAMS) next.delete(key)
   return (
-    <span className="flex min-w-0 items-center gap-1 text-ink-faint">
-      · monitored from
+    <span className="flex min-w-0 items-center gap-1 text-ink-dim">
+      Monitored from
       {star ? (
         <Link
           to={withParam(next, 'favourite', favouriteParam({ ...star, id: star.source_id }))}
-          className="inline-flex min-w-0 items-center gap-1 text-ink-dim hover:text-ink"
+          className="inline-flex min-w-0 items-center gap-1 text-ink hover:text-accent"
         >
           {name}
         </Link>
@@ -492,11 +642,6 @@ function OriginNote({ origin }: { origin: Origin | null }) {
   )
 }
 
-/** The action row. `MonitorButton` leads, anything a category adds follows as a ghost. */
-export function Actions({ children }: { children: React.ReactNode }) {
-  return <div className="flex flex-wrap items-center gap-3">{children}</div>
-}
-
 /**
  * Counting down to the item on Home, in every dialog's actions, while its release day is
  * today or ahead.
@@ -505,14 +650,9 @@ export function CountdownButton({ target }: { target: CountdownTarget }) {
   const add = useAddCountdown()
   if (!ahead(target.date)) return null
   return (
-    <Button
-      variant="ghost"
-      onClick={() => add.mutate(target)}
-      disabled={add.isPending}
-      className="gap-2 text-ink-dim hover:text-accent"
-    >
+    <Button variant="outline" onClick={() => add.mutate(target)} disabled={add.isPending}>
       {add.isPending ? <Spinner className="size-4" /> : <Hourglass className="size-4" />}
-      Countdown
+      Count down
     </Button>
   )
 }
@@ -544,7 +684,7 @@ export function MonitorButton({
       variant="outline"
       onClick={onStop}
       disabled={pending || disabled}
-      className="gap-2 border-line text-ink-dim hover:text-bad"
+      className="hover:text-bad"
     >
       {pending ? (
         <Spinner className="size-4" />
@@ -554,7 +694,7 @@ export function MonitorButton({
       Stop monitoring
     </Button>
   ) : (
-    <Button onClick={onMonitor} disabled={pending || disabled} className="gap-2">
+    <Button onClick={onMonitor} disabled={pending || disabled}>
       {pending ? (
         <Spinner className="size-4" />
       ) : (
@@ -574,7 +714,7 @@ export function MonitorButton({
             size="icon"
             disabled={pending}
             aria-label="Choose what to monitor"
-            className={monitored ? 'border-line text-ink-dim' : undefined}
+            className={cn('max-md:w-11', !monitored && 'border-l! border-l-black/30')}
           >
             <ChevronDown className="size-4" />
           </Button>

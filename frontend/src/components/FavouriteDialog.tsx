@@ -1,21 +1,25 @@
 import { useQuery } from '@tanstack/react-query'
-import { Eye, EyeOff, Star, StarOff, Trash2 } from 'lucide-react'
+import { Star, StarOff, Trash2 } from 'lucide-react'
 import { useSearchParams } from 'react-router-dom'
 
 import { BookMenu, ComicMenu, FavouriteMenu, GameMenu, ScreenMenu } from '@/components/ItemMenus'
 import { Items } from '@/components/MediaCard'
 import {
-  Actions,
-  Links,
+  MediaBar,
   MediaBody,
   MediaDialog,
-  MediaFooter,
   MediaHead,
+  MediaSide,
+  MediaWait,
   OutLink,
+  Part,
+  SideLine,
 } from '@/components/MediaDialog'
-import { Notice, Section, Sections } from '@/components/Page'
+import { Section } from '@/components/Page'
 import { Button } from '@/components/ui/button'
+import { DialogFooter } from '@/components/ui/dialog'
 import { Spinner } from '@/components/ui/spinner'
+import { Switch } from '@/components/ui/switch'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import {
   type Book,
@@ -27,8 +31,8 @@ import {
   type View,
   LIBRARY_NAME,
   api,
-  errorText,
 } from '@/lib/api'
+import { CATEGORY, useSettings } from '@/lib/categories'
 import {
   KINDS,
   KIND_ICON,
@@ -45,6 +49,7 @@ import {
   type Item,
   bookItem,
   bookRemindersOf,
+  calendarDay,
   comicItem,
   comicMonitorOf,
   entityItem,
@@ -53,7 +58,7 @@ import {
 } from '@/lib/items'
 import { withParam } from '@/lib/params'
 import { usePop } from '@/lib/motion'
-import { cn } from '@/lib/utils'
+import { cn, isoDay } from '@/lib/utils'
 
 /**
  * What a search found that releases come from, one panel per kind, each opening its dialog.
@@ -118,56 +123,94 @@ function Body({ open }: { open: Pick<Entity, 'category' | 'kind' | 'id'> }) {
     staleTime: 10 * 60_000,
   })
   const mine = findFavourite(useFavourites().data, open)
-  if (detail.isPending)
+  const Icon = KIND_ICON[open.kind]
+  if (!detail.data)
     return (
-      <div className="flex h-72 items-center justify-center">
-        <Spinner className="size-8 text-ink-dim" />
-      </div>
-    )
-  if (detail.isError)
-    return (
-      <div className="p-6">
-        <Notice tone="bad">
-          {errorText(detail.error, `${SOURCE[open.category]} is unreachable`)}
-        </Notice>
-      </div>
+      <MediaWait
+        icon={Icon}
+        title={mine?.name ?? 'Favourite'}
+        source={SOURCE[open.category]}
+        query={detail}
+      />
     )
   const { entity, releases } = detail.data
   return (
-    <MediaBody>
-      <MediaHead
-        art={entity.image}
-        shape="cover"
-        title={entity.name}
-        meta={[entity.meta, mine?.monitored ? `${mine.monitored} monitored` : null]}
+    <>
+      <MediaBar icon={Icon} title={entity.name} />
+      <MediaBody
+        side={
+          <MediaSide
+            art={entity.image}
+            shape="cover"
+            title={entity.name}
+            links={
+              entity.url ? <OutLink href={entity.url}>{SOURCE[entity.category]}</OutLink> : null
+            }
+          >
+            {mine ? (
+              <p className="text-lg font-medium text-ink">
+                Favourite since {calendarDay(isoDay(new Date(mine.created_at)))}
+              </p>
+            ) : null}
+            <SideLine icon={Icon}>{entity.meta}</SideLine>
+            <SideLine icon={CATEGORY[entity.category].icon}>
+              {CATEGORY[entity.category].label}
+            </SideLine>
+            <Filters entity={entity} />
+          </MediaSide>
+        }
       >
-        {entity.url ? (
-          <Links>
-            <OutLink href={entity.url}>{SOURCE[entity.category]}</OutLink>
-          </Links>
-        ) : null}
-      </MediaHead>
-      <div className="min-h-0 sm:flex-1 sm:overflow-y-auto">
+        <MediaHead
+          title={entity.name}
+          meta={[
+            releases.length ? `${releases.length} on the way` : 'Nothing coming yet',
+            mine?.monitored && `${mine.monitored} monitored`,
+          ]}
+        />
         {releases.length ? (
-          <Sections>
-            <Section
-              title="Coming"
-              count={releases.length}
-              action={
-                entity.category === 'screens' ? (
-                  <RemoveHeld releases={releases as ScreenTitle[]} />
-                ) : null
-              }
-            >
+          <Part
+            title="Coming"
+            count={releases.length}
+            action={
+              entity.category === 'screens' ? (
+                <RemoveHeld releases={releases as ScreenTitle[]} />
+              ) : null
+            }
+          >
+            <div className="overflow-hidden rounded-card border border-line">
               <Releases category={entity.category} releases={releases} />
-            </Section>
-          </Sections>
-        ) : (
-          <Notice>Nothing coming yet.</Notice>
-        )}
-      </div>
+            </div>
+          </Part>
+        ) : null}
+      </MediaBody>
       <Footer entity={entity} />
-    </MediaBody>
+    </>
+  )
+}
+
+/** Always hiding or always showing everything it made. One turns the other off. */
+function Filters({ entity }: { entity: Entity }) {
+  const filter = useMakerFilter(entity)
+  return (
+    <div className="mt-2 space-y-3">
+      {(['show', 'hide'] as const).map((mode) => (
+        <label key={mode} className="flex items-center gap-3 max-md:min-h-11">
+          <span className="min-w-0 flex-1">
+            <span className="block font-medium text-ink">
+              {mode === 'hide' ? 'Always hide' : 'Always show'}
+            </span>
+            <span className="block text-xs text-ink-dim">
+              {mode === 'hide' ? 'Never on any page' : 'Even when a filter hides it'}
+            </span>
+          </span>
+          <Switch
+            checked={filter.mode === mode}
+            disabled={!filter.loaded || filter.set.isPending}
+            onCheckedChange={() => filter.set.mutate(mode)}
+          />
+        </label>
+      ))}
+    </div>
   )
 }
 
@@ -250,7 +293,7 @@ function RemoveHeld({ releases }: { releases: ScreenTitle[] }) {
             size="icon"
             onClick={() => askArrRemove(held)}
             aria-label={`Remove from ${apps}`}
-            className="size-7 text-ink-faint hover:text-bad"
+            className="size-8 text-ink-dim hover:text-bad max-md:size-11"
           >
             <Trash2 className="size-3.5" />
           </Button>
@@ -260,72 +303,59 @@ function RemoveHeld({ releases }: { releases: ScreenTitle[] }) {
     )
   return (
     <Button
-      variant="ghost"
+      variant="outline"
       size="sm"
       onClick={() => askArrRemove(held)}
-      className="h-7 gap-1.5 px-2 text-xs text-ink-dim hover:text-bad"
+      className="text-bad max-md:h-11"
     >
-      <Trash2 className="size-3.5" />
+      <Trash2 />
       Remove {held.length} from {apps}
     </Button>
   )
 }
 
-/**
- * The dialog's main action: star it, or unstar it once it is a favourite. Beside it, always
- * hiding or always showing everything it made, lit while it is.
- */
+/** The window's action: star it, or unstar it once it is a favourite. */
 function Footer({ entity }: { entity: Entity }) {
   const { favourite, loaded, toggle } = useFavourite(entity)
   const popped = usePop(favourite, toggle.isPending)
-  const filter = useMakerFilter(entity)
+  const settings = useSettings().data
+  const monitors = settings?.[MONITORS[entity.category]]
   return (
-    <MediaFooter>
-      <Actions>
-        {favourite ? (
-          <Button
-            variant="outline"
-            onClick={() => toggle.mutate()}
-            disabled={toggle.isPending}
-            className="gap-2 border-line text-ink-dim hover:text-bad"
-          >
-            {toggle.isPending ? (
-              <Spinner className="size-4" />
-            ) : (
-              <StarOff key={popped.key} className={cn('size-4', popped.className)} />
-            )}
-            Remove from favourites
-          </Button>
+    <DialogFooter>
+      <div className="mr-auto flex min-w-0 flex-1 items-center gap-2 text-sm max-md:basis-full md:min-w-60">
+        <Star
+          className={cn('size-4 shrink-0', favourite ? 'fill-star text-star' : 'text-ink-dim')}
+        />
+        <span className="font-medium text-ink">
+          {favourite ? 'A favourite' : 'Not a favourite'}
+        </span>
+        {favourite && monitors ? (
+          <span className="text-ink-dim">New titles are monitored for you</span>
+        ) : null}
+      </div>
+      <Button
+        variant={favourite ? 'outline' : 'default'}
+        onClick={() => toggle.mutate()}
+        disabled={!loaded || toggle.isPending}
+        className={cn(favourite && 'hover:text-bad')}
+      >
+        {toggle.isPending ? (
+          <Spinner />
+        ) : favourite ? (
+          <StarOff key={popped.key} className={popped.className} />
         ) : (
-          <Button
-            onClick={() => toggle.mutate()}
-            disabled={!loaded || toggle.isPending}
-            className="gap-2"
-          >
-            {toggle.isPending ? (
-              <Spinner className="size-4" />
-            ) : (
-              <Star key={popped.key} className={cn('size-4', popped.className)} />
-            )}
-            Add to favourites
-          </Button>
+          <Star key={popped.key} className={popped.className} />
         )}
-        {(['hide', 'show'] as const).map((mode) => (
-          <Button
-            key={mode}
-            variant="ghost"
-            onClick={() => filter.set.mutate(mode)}
-            disabled={!filter.loaded || filter.set.isPending}
-            className={cn(
-              'gap-2',
-              filter.mode === mode ? 'text-accent' : 'text-ink-dim hover:text-ink',
-            )}
-          >
-            {mode === 'hide' ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
-            {mode === 'hide' ? 'Always hide' : 'Always show'}
-          </Button>
-        ))}
-      </Actions>
-    </MediaFooter>
+        {favourite ? 'Remove from favourites' : 'Add to favourites'}
+      </Button>
+    </DialogFooter>
   )
 }
+
+/** The switch that monitors a favourite's new releases, by category. */
+const MONITORS = {
+  games: 'games_favourites_monitor',
+  comics: 'comics_favourites_monitor',
+  screens: 'screen_favourites_monitor',
+  books: 'books_favourites_monitor',
+} as const

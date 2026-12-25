@@ -8,7 +8,6 @@ import { Loading } from '@/components/Loading'
 import { BookMenu, ComicMenu, GameMenu, ScreenMenu } from '@/components/ItemMenus'
 import { Items } from '@/components/MediaCard'
 import {
-  Group,
   Notice,
   Options,
   Page,
@@ -19,6 +18,7 @@ import {
   StateIcon,
   ViewSwitch,
 } from '@/components/Page'
+import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
 import { useWait } from '@/hooks/use-wait'
 import {
@@ -54,7 +54,7 @@ import {
 } from '@/lib/items'
 import { withParam } from '@/lib/params'
 import { type CategoryKey, useTrackedCategories } from '@/lib/tracked'
-import { cn, controlClass } from '@/lib/utils'
+import { cn } from '@/lib/utils'
 
 type Category = CategoryKey
 
@@ -64,8 +64,6 @@ type InLibrary = (title: string) => Library | null
 
 /** What the page does with one category's rows. Its query is the one `TRACKED` names. */
 type PageOf = {
-  metaLabel: string
-  foundMetaLabel?: string
   clearFound: () => Promise<void>
   entries: (rows: unknown[], openAt: OpenAt, inLibrary: InLibrary, region: string) => Entry[]
 }
@@ -91,8 +89,6 @@ function page<T extends { cleared_at: string | null; favourite: string | null }>
 
 const PAGE: Record<Category, PageOf> = {
   games: page<MonitoredGame>({
-    metaLabel: 'Release',
-    foundMetaLabel: 'Release',
     clearFound: api.clearFoundGames,
     entry: (row, openAt) => ({
       state: GAME_STATE[row.status],
@@ -106,7 +102,6 @@ const PAGE: Record<Category, PageOf> = {
     }),
   }),
   comics: page<MonitoredComic>({
-    metaLabel: 'Year',
     clearFound: api.clearFoundComics,
     entry: (row, openAt) => ({
       state: COMIC_STATE[row.status],
@@ -120,8 +115,6 @@ const PAGE: Record<Category, PageOf> = {
     }),
   }),
   screens: page<Reminder>({
-    metaLabel: 'Release',
-    foundMetaLabel: 'Release',
     clearFound: api.clearSentReminders,
     merge: oneUndated,
     entry: (row, openAt, inLibrary, region) => ({
@@ -138,8 +131,6 @@ const PAGE: Record<Category, PageOf> = {
     }),
   }),
   books: page<BookReminder>({
-    metaLabel: 'Release',
-    foundMetaLabel: 'Release',
     clearFound: api.clearSentBookReminders,
     entry: (row, openAt) => ({
       state: REMINDER_STATE[row.status],
@@ -162,8 +153,8 @@ export function Monitored() {
   const lists = useQueries({
     queries: categories.map((c) => ({ queryKey: c.query.queryKey, queryFn: c.query.queryFn })),
   })
-  const controls = usePageControls('monitored', { view: 'list', type: 'all' })
-  const view = asView(controls.values.view, 'list')
+  const controls = usePageControls('monitored', { view: 'cover', type: 'all' })
+  const view = asView(controls.values.view, 'cover')
   const only = categories.find((c) => c.key === controls.values.type)?.key ?? null
   const openAt = (key: string, id: string | number) => withParam(params, key, id)
   const inLibrary = useLibrary()
@@ -180,16 +171,23 @@ export function Monitored() {
   ) as Record<Category, number>
   const total = categories.reduce((sum, c) => sum + counts[c.key], 0)
 
-  // Every category when unfiltered, but only those with something in them.
-  const shown = categories.filter((c) => (only ? c.key === only : counts[c.key] > 0))
+  const shown = categories.filter((c) => !only || c.key === only)
+  const rows = shown.flatMap((c) => byState[c.key])
   // Each category draws as its list arrives, the spinner only while nothing is there to draw.
   const pending = categories.some((c, i) => (!only || c.key === only) && lists[i]?.isLoading)
-  const loading = pending && (only ? counts[only] === 0 : shown.length === 0)
-  const wait = useWait(loading)
+  const wait = useWait(pending && rows.length === 0)
 
   return (
     <Page>
-      <PageHeader title="Monitored" icon={Eye}>
+      <PageHeader
+        title="Monitored"
+        icon={Eye}
+        options={
+          <Options controls={controls} header={['type']}>
+            <ViewSwitch value={view} onChange={(next) => controls.set({ view: next })} />
+          </Options>
+        }
+      >
         <Segmented
           label="Category"
           options={[
@@ -204,79 +202,59 @@ export function Monitored() {
           value={only ?? 'all'}
           onChange={(type) => controls.set({ type })}
         />
-        <Options controls={controls} header={['type']}>
-          <ViewSwitch value={view} onChange={(next) => controls.set({ view: next })} />
-        </Options>
       </PageHeader>
 
       {wait.waiting ? (
         <Loading arriving={wait.arriving} onEnd={wait.onEnd} />
-      ) : shown.length === 0 || (only && counts[only] === 0) ? (
+      ) : rows.length === 0 ? (
         <Notice>Nothing monitored yet.</Notice>
       ) : (
-        <div className="space-y-12">
-          {shown.map((category) => (
-            <Group
-              key={category.key}
-              title={category.label}
-              icon={category.icon}
-              count={counts[category.key]}
-            >
-              <StateSections
-                rows={byState[category.key]}
-                view={view}
-                metaLabel={category.metaLabel}
-                foundMetaLabel={category.foundMetaLabel}
-                clearFound={category.clearFound}
-              />
-            </Group>
-          ))}
-        </div>
+        <StateSections
+          rows={rows}
+          view={view}
+          clearFound={async () => void (await Promise.all(shown.map((c) => c.clearFound())))}
+        />
       )}
     </Page>
   )
 }
 
+/** The day an item comes out, for sorting. Undated goes last. */
+const dayOf = ({ item }: Entry) => item.countdown?.date ?? '9999'
+
 /**
- * One panel per state, found first, in the order and words every category shares. Found items
- * are done with, so their panel is compact and can be cleared.
+ * One panel per state across every category, what is done with or needs a look first. The panel
+ * names the state, so its covers do not. Notified items can be cleared.
  */
 function StateSections({
   rows,
   view,
-  metaLabel,
-  foundMetaLabel,
   clearFound,
 }: {
-  rows: { state: State; item: Item }[]
+  rows: Entry[]
   view: View
-  metaLabel: string
-  foundMetaLabel?: string
   clearFound: () => Promise<void>
 }) {
   return (
     <Sections>
-      {(['found', 'tracking', 'waiting', 'error'] as const).map((state) => {
-        const items = rows.filter((row) => row.state === state).map((row) => row.item)
-        if (!items.length) return null
+      {(['found', 'error', 'tracking', 'waiting'] as const).map((state) => {
         const found = state === 'found'
+        const entries = rows.filter((row) => row.state === state)
+        if (!entries.length) return null
+        if (!found) entries.sort((a, b) => dayOf(a).localeCompare(dayOf(b)))
         return (
           <Section
             key={state}
-            title={
-              <span className="flex items-center gap-1.5">
-                <StateIcon state={state} />
-                {STATE_LABEL[state]}
-              </span>
-            }
-            count={items.length}
+            title={STATE_LABEL[state]}
+            icon={() => <StateIcon state={state} className="size-[0.9375rem]" />}
+            count={entries.length}
             action={found ? <ClearButton clear={clearFound} /> : null}
           >
             <Items
-              items={items}
+              items={entries.map((entry) => entry.item)}
               view={view}
-              metaLabel={found ? foundMetaLabel : metaLabel}
-              compact={found}
+              metaLabel="Release"
+              compact={found || view === 'cover'}
             />
           </Section>
         )
@@ -286,7 +264,7 @@ function StateSections({
 }
 
 /**
- * Takes the found items of one category off this page. They keep their status everywhere
+ * Takes the notified items listed off this page. They keep their status everywhere
  * else. The first click only arms it, and it
  * disarms itself if the second does not follow.
  */
@@ -311,18 +289,15 @@ function ClearButton({ clear }: { clear: () => Promise<void> }) {
   })
 
   return (
-    <button
-      type="button"
+    <Button
+      variant="outline"
+      size="sm"
       onClick={() => (armed ? run.mutate() : setArmed(true))}
       disabled={run.isPending}
-      className={cn(
-        controlClass(),
-        'h-6 px-2 text-2xs',
-        armed && 'border-bad/50 text-bad hover:border-bad hover:text-bad',
-      )}
+      className={cn(armed && 'text-bad')}
     >
-      {run.isPending ? <Spinner className="size-3" /> : <Eraser className="size-3" />}
+      {run.isPending ? <Spinner /> : <Eraser />}
       {armed ? 'Confirm' : 'Clear notified'}
-    </button>
+    </Button>
   )
 }

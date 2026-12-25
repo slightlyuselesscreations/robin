@@ -37,13 +37,12 @@ import {
   X,
 } from 'lucide-react'
 import { createContext, useContext, useEffect, useState } from 'react'
-import { NavLink, useParams } from 'react-router-dom'
+import { useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
 
 import { Loading } from '@/components/Loading'
 import { Mark } from '@/components/Mark'
 import { CodeInput } from '@/components/CodeInput'
-import { ReleaseTag } from '@/components/MediaCard'
 import {
   Clip,
   Field,
@@ -54,6 +53,7 @@ import {
   PanelBody,
   Section,
   Segmented,
+  Wordmark,
 } from '@/components/Page'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -65,7 +65,7 @@ import {
   CommandItem,
   CommandList,
 } from '@/components/ui/command'
-import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
+import { Dialog, DialogBar, DialogBody, DialogContent, DialogFooter } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -77,6 +77,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { Spinner } from '@/components/ui/spinner'
+import { useIsMobile } from '@/hooks/use-mobile'
 import { useWait } from '@/hooks/use-wait'
 import { Switch } from '@/components/ui/switch'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
@@ -203,16 +204,30 @@ function useSettingsForm() {
   return { settings, form, setForm }
 }
 
+/** How many settings the form would change. */
+const changesIn = (form: Form, stored: Settings) => {
+  const was = editable(stored)
+  return (Object.keys(form) as (keyof Form)[]).filter(
+    (key) => JSON.stringify(form[key] || null) !== JSON.stringify(was[key] || null),
+  ).length
+}
+
 export function SettingsPage() {
   const { tab = '' } = useParams()
+  const navigate = useNavigate()
+  const phone = useIsMobile()
   const queryClient = useQueryClient()
   const { settings, form, setForm } = useSettingsForm()
   const [report, setReport] = useState<Health | null>(null)
+  // Fields that hold what was typed on their own start over with the form.
+  const [round, setRound] = useState(0)
 
   const save = useMutation({
     mutationFn: () => api.saveSettings(form),
-    onSuccess: () => {
+    onSuccess: (stored) => {
       toast.success('Settings saved')
+      queryClient.setQueryData(['settings'], stored)
+      setForm(editable(stored))
       void queryClient.invalidateQueries()
     },
     onError: (error: unknown) =>
@@ -239,25 +254,59 @@ export function SettingsPage() {
   const Body = current.slug ? CATEGORY_TABS[current.slug as Category].Body : GeneralTab
   // A category whose source is unset asks for it alone, as setup does, before the rest.
   const source = current.slug ? SOURCES[current.slug as Category] : null
+  const changes = settings.data ? changesIn(form, settings.data) : 0
 
   return (
     <Page>
-      <PageHeader title="Settings" icon={Settings2}>
-        <nav className="flex items-center gap-1" aria-label="Settings">
-          {TABS.map(({ slug, label, icon: Icon }) => (
-            <NavLink
-              key={slug}
-              to={slug ? `/settings/${slug}` : '/settings'}
-              end
-              aria-label={label}
-              className={({ isActive }) => controlClass(isActive)}
-            >
-              <Icon className="size-3.5" />
-              <span className="hidden sm:inline">{label}</span>
-            </NavLink>
-          ))}
-        </nav>
+      <PageHeader
+        title="Settings"
+        icon={Settings2}
+        options={
+          <Button
+            variant={phone ? 'ghost' : 'outline'}
+            size={phone ? 'icon' : 'default'}
+            aria-label="Test all connections"
+            onClick={() => test.mutate()}
+            disabled={test.isPending}
+          >
+            {test.isPending ? <Spinner /> : <PlugZap />}
+            {phone ? null : 'Test all connections'}
+          </Button>
+        }
+      >
+        <Segmented
+          label="Settings"
+          options={TABS.map(({ slug, label, icon }) => ({ value: slug || 'general', label, icon }))}
+          value={current.slug || 'general'}
+          onChange={(next) => navigate(next === 'general' ? '/settings' : `/settings/${next}`)}
+        />
       </PageHeader>
+
+      {report ? (
+        <Section
+          title="Connections"
+          icon={PlugZap}
+          count={SERVICES.length}
+          note="Checked just now"
+          action={
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Close"
+              onClick={() => setReport(null)}
+              className="-mr-2 text-ink-dim"
+            >
+              <X />
+            </Button>
+          }
+        >
+          <PanelBody className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            {SERVICES.map(({ key, label }) => (
+              <Result key={key} label={label} health={report[key]} />
+            ))}
+          </PanelBody>
+        </Section>
+      ) : null}
 
       {settings.data && source && !settings.data[source.ready] ? (
         <div className="flex flex-col items-center pt-6">
@@ -275,33 +324,45 @@ export function SettingsPage() {
             />
           </StepFrame>
           <Button className="mt-8" onClick={() => save.mutate()} disabled={save.isPending}>
-            {save.isPending ? <Spinner className="size-4" /> : <Save className="size-4" />}
+            {save.isPending ? <Spinner /> : <Save />}
             Save
           </Button>
         </div>
       ) : settings.data ? (
-        <div key={current.slug} data-back={was.back || undefined} className="slide-in space-y-8">
-          <Body form={form} setForm={setForm} stored={settings.data} />
-
-          <div className="flex flex-wrap items-center gap-3">
-            <Button onClick={() => save.mutate()} disabled={save.isPending}>
-              {save.isPending ? <Spinner className="size-4" /> : <Save className="size-4" />}
-              Save
-            </Button>
-            <Button variant="outline" onClick={() => test.mutate()} disabled={test.isPending}>
-              {test.isPending ? <Spinner className="size-4" /> : <PlugZap className="size-4" />}
-              Test all connections
-            </Button>
+        <>
+          <div
+            key={`${current.slug} ${round}`}
+            data-back={was.back || undefined}
+            className="slide-in space-y-7"
+          >
+            <Body form={form} setForm={setForm} stored={settings.data} />
           </div>
-
-          {report ? (
-            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-6">
-              {SERVICES.map(({ key, label }) => (
-                <Result key={key} label={label} health={report[key]} />
-              ))}
+          {changes ? (
+            <div
+              role="status"
+              className="sticky bottom-4 z-20 flex flex-wrap items-center gap-2.5 rounded-lg border border-line-strong bg-raised px-4 py-3 shadow-overlay max-md:bottom-24"
+            >
+              <span className="flex-1 text-sm font-medium whitespace-nowrap text-ink">
+                {changes} {changes === 1 ? 'change' : 'changes'} not saved
+              </span>
+              <Button
+                variant="outline"
+                onClick={() => {
+                  setForm(editable(settings.data))
+                  setRound(round + 1)
+                }}
+                disabled={save.isPending}
+              >
+                <X />
+                Discard
+              </Button>
+              <Button onClick={() => save.mutate()} disabled={save.isPending}>
+                {save.isPending ? <Spinner /> : <Save />}
+                Save
+              </Button>
             </div>
           ) : null}
-        </div>
+        </>
       ) : null}
     </Page>
   )
@@ -316,28 +377,23 @@ type TabProps = {
 type KeyOf<T> = { [K in keyof Settings]: Settings[K] extends T ? K : never }[keyof Settings]
 
 /**
- * A tab's panels under one heading, always in the same order: General for how the category
- * behaves, Sources for where its data comes from, Integrations for the services it drives.
+ * A tab's panels under one heading, in two columns that fill top to bottom: the filters, then
+ * how the category behaves, then its source and the services it drives.
  */
 function SettingsGroup({
   title,
   icon,
-  needs,
   children,
 }: {
   title: string
   icon: LucideIcon
-  /** The source the panels need, named while it is unset in place of the panels. */
-  needs?: string | null
   children: React.ReactNode
 }) {
   return (
     <Group title={title} icon={icon}>
-      {needs ? (
-        <p className="text-xs text-ink-faint">Set {needs} under Sources first.</p>
-      ) : (
-        <div className="grid items-start gap-6 lg:grid-cols-2 2xl:grid-cols-3">{children}</div>
-      )}
+      <div className="gap-5 *:mb-4 *:break-inside-avoid *:last:mb-0! md:*:mb-5 lg:columns-2">
+        {children}
+      </div>
     </Group>
   )
 }
@@ -406,111 +462,100 @@ function SecretField({
   )
 }
 
-/** Only what every category shares: the theme, the account, and where notifications go. */
 const FAVOURITES_SEND: Record<FavouritesSend, { label: string; detail: string }> = {
   notify: {
-    label: 'New releases from a favourite are only notified',
-    detail:
-      'You hear about them from Robin, and nothing reaches Radarr, Sonarr or Suwayomi. Good for big favourites, like Marvel or Netflix.',
+    label: 'Only notify me',
+    detail: 'Robin tells you about them, and nothing reaches Radarr, Sonarr or Suwayomi.',
   },
   integrations: {
-    label: 'New releases from a favourite are sent to integrations',
+    label: 'Send them to integrations too',
     detail:
-      'If each category\'s "Automatically add" switch is on for its configurable integrations, then every favourite for that category will also be automatically sent to its integration. Following the Wolverine example before, this would make it so every single comic with him in them, will be automatically added to your Suwayomi library. This can generate a lot of data.',
+      'Each one is added wherever “Automatically add” is on. This can generate a lot of data.',
   },
 }
 
-function BehaviorPanel({ form, setForm }: TabProps) {
+/** What a favourite's new releases may do, in General and in setup. */
+function FavouritesChoice({ form, setForm }: TabProps) {
+  const picked = form.favourites_send ?? 'notify'
+  return (
+    <div role="radiogroup" aria-label="New releases from a favourite" className="space-y-2.5">
+      {(Object.keys(FAVOURITES_SEND) as FavouritesSend[]).map((value) => (
+        <label
+          key={value}
+          className={cn(
+            'flex cursor-pointer gap-3 rounded-card border bg-surface p-4 text-left has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent',
+            picked === value
+              ? 'border-accent inset-ring inset-ring-accent'
+              : 'border-line hover:border-line-strong',
+          )}
+        >
+          <input
+            type="radio"
+            name="favourites-send"
+            checked={picked === value}
+            onChange={() => setForm({ ...form, favourites_send: value })}
+            className="mt-1 size-4 shrink-0 accent-accent outline-none"
+          />
+          <span>
+            <span className="block font-medium text-ink">{FAVOURITES_SEND[value].label}</span>
+            <span className="mt-0.5 block text-sm text-ink-dim">
+              {FAVOURITES_SEND[value].detail}
+            </span>
+          </span>
+        </label>
+      ))}
+    </div>
+  )
+}
+
+function BehaviorPanel(props: TabProps) {
   return (
     <Panel title="Favourites" icon={Star}>
-      <Select
-        value={form.favourites_send ?? 'notify'}
-        onValueChange={(next) => setForm({ ...form, favourites_send: next as FavouritesSend })}
-      >
-        <SelectTrigger className="w-full border-line bg-base">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          {Object.entries(FAVOURITES_SEND).map(([value, { label }]) => (
-            <SelectItem key={value} value={value}>
-              {label}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+      <FavouritesChoice {...props} />
     </Panel>
   )
 }
 
 /** Setup's explanation of favourites, and the one decision they need. */
-function FavouritesStep({ form, setForm }: TabProps) {
-  const picked = form.favourites_send ?? 'notify'
+function FavouritesStep(props: TabProps) {
   return (
     <div className="space-y-6 text-center">
-      <Rise i={0} className="space-y-3 text-sm text-ink-dim">
+      <Rise i={0} className="space-y-3.5 text-base text-ink">
         <p>
-          Favourites are one of Robin&apos;s most powerful features. They allow you to keep track of
-          items like a whole comics publisher, a movie studio, a TV network or even an actor. Going
-          as far as tracking a single character.
+          Favourites are one of Robin&apos;s most powerful features. They keep track of a whole
+          comics publisher, a movie studio, a TV network, an actor, or even a single character.
         </p>
         <p>
-          Once that item is favourited, Robin will keep track of anything that the item has in store
-          for the future. For example: if I place &quot;Denis Villeneuve&quot; as a favourited
-          person. Robin will keep track any movie this director will work on.
+          Once something is a favourite, Robin follows everything it has in store. Make Denis
+          Villeneuve a favourite and Robin finds any movie they direct next. Make Wolverine one, and
+          every comic he stars in is tracked.
         </p>
         <p>
-          The same goes for more meta item, like a character. For example: If I favourited
-          &quot;Wolverine&quot; as a comic character, any comic where he stars in, will be tracked.
-        </p>
-        <p>
-          Due to how powerful this feature is, and how it can interact with your configured
-          integrations (Like Sonarr, Radarr, Suwayomi), you must make the following decision:
+          Because this can reach your integrations, such as Radarr, Sonarr and Suwayomi, decide
+          first what a favourite may do:
         </p>
       </Rise>
-      <div className="space-y-3">
-        {(Object.keys(FAVOURITES_SEND) as FavouritesSend[]).map((value, i) => (
-          <Rise key={value} i={i + 1} className="">
-            <button
-              type="button"
-              aria-pressed={picked === value}
-              onClick={() => setForm({ ...form, favourites_send: value })}
-              className={cn(
-                'block w-full rounded-card border bg-surface p-4 transition-colors',
-                picked === value ? 'border-accent' : 'border-line hover:border-ink-faint',
-              )}
-            >
-              <span className="block text-sm font-medium text-ink">
-                {FAVOURITES_SEND[value].label}
-              </span>
-              <span className="mt-1 block text-xs text-ink-dim">
-                {FAVOURITES_SEND[value].detail}
-              </span>
-            </button>
-          </Rise>
-        ))}
-      </div>
-      <Rise i={3} className="">
-        <p className="text-xs text-ink-faint">
-          Removing a favourite from Robin will always ask you if you want to delete its items on
-          your integrations.
+      <Rise i={1} className="">
+        <FavouritesChoice {...props} />
+      </Rise>
+      <Rise i={2} className="">
+        <p className="text-sm text-ink-dim">
+          Removing a favourite always asks whether to delete its items on your integrations.
         </p>
       </Rise>
     </div>
   )
 }
 
+/** What every category shares: the look, the account, and where notifications go. */
 function GeneralTab(props: StoredProps) {
   const integrations = integrationsOf(null)
   return (
     <>
-      <SettingsGroup title="Appearance" icon={Palette}>
+      <SettingsGroup title="General" icon={Settings2}>
         <ThemePanel />
-      </SettingsGroup>
-      <SettingsGroup title="Notifications" icon={Bell}>
-        <DestinationsPanel {...props} />
-      </SettingsGroup>
-      <SettingsGroup title="Behavior" icon={SlidersHorizontal}>
         <BehaviorPanel {...props} />
+        <DestinationsPanel {...props} />
       </SettingsGroup>
       <SettingsGroup title="Security" icon={ShieldCheck}>
         <AccountPanel />
@@ -549,7 +594,7 @@ function BackupList({ onPick, picked }: { onPick?: (name: string) => void; picke
 
   // Setup picks from the list, and a fresh install has none to pick.
   if (!list.data?.length)
-    return onPick ? null : <p className="text-xs text-ink-faint">No backups yet</p>
+    return onPick ? null : <p className="text-sm text-ink-dim">No backups yet</p>
   return (
     <ul className="divide-y divide-line rounded-md border border-line">
       {list.data.map((backup) => (
@@ -565,7 +610,7 @@ function BackupList({ onPick, picked }: { onPick?: (name: string) => void; picke
               {/* toTimeString is always 24 hour, HH:MM first. */}
               {day(backup.created)} {new Date(backup.created).toTimeString().slice(0, 5)}
             </Clip>
-            <Clip className="block text-2xs text-ink-faint">
+            <Clip className="block text-xs text-ink-dim">
               {releaseSize(backup.size)}, Robin {backup.version}
             </Clip>
           </button>
@@ -592,7 +637,7 @@ function BackupList({ onPick, picked }: { onPick?: (name: string) => void; picke
                   size="icon-sm"
                   aria-label="Delete"
                   onClick={() => setArmed(backup.name)}
-                  className="text-ink-faint hover:text-bad"
+                  className="text-ink-dim hover:text-bad"
                 >
                   <Trash2 className="size-4" />
                 </Button>
@@ -817,7 +862,7 @@ function DestinationsPanel({ form, setForm }: StoredProps) {
         <SelectTrigger
           size="sm"
           aria-label="Add destination"
-          className="border-line bg-base text-xs"
+          className="border-line-strong bg-ground text-sm"
         >
           <Plus className="size-3.5" />
           <SelectValue placeholder="Add destination" />
@@ -883,7 +928,7 @@ function DestinationFields({
               size="icon-sm"
               aria-label="Remove"
               onClick={onRemove}
-              className="text-ink-faint hover:text-bad"
+              className="text-ink-dim hover:text-bad"
             >
               <Trash2 className="size-3.5" />
             </Button>
@@ -976,7 +1021,7 @@ function CategoryPlaces({ category, form, setForm }: TabProps & { category: Cate
               size="icon-sm"
               aria-label="Use default"
               onClick={() => place(null)}
-              className="text-ink-faint hover:text-bad"
+              className="text-ink-dim hover:text-bad"
             >
               <X className="size-3.5" />
             </Button>
@@ -987,68 +1032,71 @@ function CategoryPlaces({ category, form, setForm }: TabProps & { category: Cate
   })
 }
 
+function ModeSwitch() {
+  const { scheme, set } = useTheme()
+  return (
+    <Segmented
+      label="Mode"
+      options={SCHEMES}
+      value={scheme}
+      onChange={(next) => set({ scheme: next })}
+    />
+  )
+}
+
+/** Every species side by side, each card in its own theme's accent. */
+function SpeciesCards({ className }: { className: string }) {
+  const { theme, set } = useTheme()
+  return THEMES.map(({ value, label }, i) => (
+    <button
+      key={value}
+      type="button"
+      data-theme={value}
+      aria-pressed={value === theme}
+      onClick={() => set({ theme: value })}
+      style={{ '--i': i } as React.CSSProperties}
+      className={cn(
+        'group flex min-w-0 flex-col items-center gap-2 rounded-card border bg-surface text-center text-sm font-medium text-ink',
+        value === theme
+          ? 'border-accent inset-ring inset-ring-accent'
+          : 'border-line hover:border-line-strong',
+        className,
+      )}
+    >
+      <img
+        src={logo(value)}
+        alt=""
+        className="size-10 transition-transform duration-300 group-hover:scale-110"
+      />
+      {label}
+    </button>
+  ))
+}
+
 /** The robin Robin is coloured as, and whether it is dark, light or the system's. */
 function ThemePanel() {
-  const { theme, scheme, set } = useTheme()
   return (
-    <Panel title="Theme" icon={Palette}>
+    <Panel title="Appearance" icon={Palette}>
       <Field label="Species">
-        <Segmented
-          label="Species"
-          options={THEMES}
-          value={theme}
-          onChange={(next) => set({ theme: next })}
-        />
+        <div className="grid grid-cols-3 gap-2.5 sm:grid-cols-4">
+          <SpeciesCards className="px-1 py-2.5" />
+        </div>
       </Field>
       <Field label="Mode">
-        <Segmented
-          label="Mode"
-          options={SCHEMES}
-          value={scheme}
-          onChange={(next) => set({ scheme: next })}
-        />
+        <ModeSwitch />
       </Field>
     </Panel>
   )
 }
 
-/** Every species side by side, each card in its own theme's accent, then the mode, for setup. */
+/** The species, then the mode, for setup. */
 function SpeciesPicker() {
-  const { theme, scheme, set } = useTheme()
   return (
     <div className="flex flex-col items-center gap-8">
       <div className="flex w-full flex-wrap justify-center gap-3">
-        {THEMES.map(({ value, label }, i) => (
-          <button
-            key={value}
-            type="button"
-            data-theme={value}
-            aria-pressed={value === theme}
-            onClick={() => set({ theme: value })}
-            style={{ '--i': i } as React.CSSProperties}
-            className={cn(
-              'rise group flex w-36 flex-col items-center gap-2.5 rounded-card border p-4 sm:w-40 text-center text-xs shadow-raised transition-[color,border-color,background-color,translate] hover:-translate-y-0.5',
-              value === theme
-                ? 'border-accent bg-raised text-ink'
-                : 'border-line bg-surface text-ink-dim hover:border-line-strong hover:text-ink',
-            )}
-          >
-            <img
-              src={logo(value)}
-              alt=""
-              className="size-14 transition-transform duration-300 group-hover:scale-110 group-aria-pressed:scale-110"
-            />
-            {label}
-            <span className="h-1 w-8 rounded-full bg-(--brand)" />
-          </button>
-        ))}
+        <SpeciesCards className="rise w-25 p-3 sm:w-40 sm:p-4" />
       </div>
-      <Segmented
-        label="Mode"
-        options={SCHEMES}
-        value={scheme}
-        onChange={(next) => set({ scheme: next })}
-      />
+      <ModeSwitch />
     </div>
   )
 }
@@ -1293,7 +1341,7 @@ function PasskeysPanel() {
             <li key={passkey.id} className="flex items-center gap-3 py-2 pr-1.5 pl-3">
               <div className="min-w-0 flex-1">
                 <Clip className="block text-sm text-ink">{passkey.label}</Clip>
-                <Clip className="block text-2xs text-ink-faint">
+                <Clip className="block text-xs text-ink-dim">
                   {[
                     `Added ${day(passkey.created_at)}`,
                     passkey.last_used_at && `used ${day(passkey.last_used_at)}`,
@@ -1308,7 +1356,7 @@ function PasskeysPanel() {
                 aria-label={`Remove ${passkey.label}`}
                 onClick={() => remove.mutate(passkey.id)}
                 disabled={remove.isPending}
-                className="text-ink-faint hover:text-bad"
+                className="text-ink-dim hover:text-bad"
               >
                 <Trash2 className="size-4" />
               </Button>
@@ -1374,8 +1422,7 @@ function GamesTab({ form, setForm, stored }: TabProps & { stored: Settings }) {
           icon={Eye}
           note={
             <>
-              Select what you <Lit>always</Lit> want to show{' '}
-              <Lit>when it is paired to something you hide</Lit>
+              Wins over <Lit>something you hide</Lit>
             </>
           }
         >
@@ -1465,27 +1512,16 @@ const integrationsOf = (category: Category | null) =>
     .filter((key) => INTEGRATIONS[key].category === category)
     .map((key) => [key, INTEGRATIONS[key]] as const)
 
-/** A category's source, then what it drives once that is set. */
+/** A category's source, then what it drives. */
 function SourceGroups({ category, ...props }: StoredProps & { category: Category }) {
-  const { Panel: Source, ready } = SOURCES[category]
-  const integrations = integrationsOf(category)
+  const { Panel: Source } = SOURCES[category]
   return (
-    <>
-      <SettingsGroup title="Sources" icon={Database}>
-        <Source {...props} />
-      </SettingsGroup>
-      {integrations.length ? (
-        <SettingsGroup
-          title="Integrations"
-          icon={Blocks}
-          needs={props.stored[ready] ? null : SERVICE_LABELS[SOURCES[category].key]}
-        >
-          {integrations.map(([key, { Panel }]) => (
-            <Panel key={key} {...props} />
-          ))}
-        </SettingsGroup>
-      ) : null}
-    </>
+    <SettingsGroup title="Sources and integrations" icon={Blocks}>
+      <Source {...props} />
+      {integrationsOf(category).map(([key, { Panel }]) => (
+        <Panel key={key} {...props} />
+      ))}
+    </SettingsGroup>
   )
 }
 
@@ -1544,7 +1580,7 @@ function HardcoverPanel({ form, setForm, stored }: StoredProps) {
 }
 
 /** qBittorrent, optional within Prowlarr: with it Robin follows each grab to downloaded. */
-function QbittorrentFields({ form, setForm, stored }: StoredProps) {
+function QbittorrentPanel({ form, setForm, stored }: StoredProps) {
   const categories = useQuery({
     queryKey: ['qbittorrent-categories'],
     queryFn: api.qbittorrentCategories,
@@ -1556,17 +1592,10 @@ function QbittorrentFields({ form, setForm, stored }: StoredProps) {
   const categoryOptions = [...new Set([category, ...(categories.data ?? [])])]
 
   return (
-    <div className="space-y-5 border-t border-line pt-5">
-      <div className="space-y-1">
-        <div className="flex items-center gap-2 text-xs font-semibold tracking-wider text-ink-dim uppercase">
-          <Download className="size-3.5 text-accent" />
-          qBittorrent
-          <ReleaseTag tag="Optional" />
-        </div>
-        <p className="text-xs text-ink-faint">
-          Optionally track downloads in a Home panel, and get "download complete" notifications.
-        </p>
-      </div>
+    <Panel title="qBittorrent" icon={Download}>
+      <p className="text-sm text-ink-dim">
+        Optional. Downloads show on Home, and Robin tells you when one is complete.
+      </p>
       <Field label="WebUI URL">
         <Input
           value={form.qbittorrent_url ?? ''}
@@ -1591,7 +1620,7 @@ function QbittorrentFields({ form, setForm, stored }: StoredProps) {
             value={category}
             onValueChange={(qbittorrent_category) => setForm({ ...form, qbittorrent_category })}
           >
-            <SelectTrigger className="w-full border-line bg-base">
+            <SelectTrigger className="w-full border-line-strong bg-ground">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -1611,7 +1640,7 @@ function QbittorrentFields({ form, setForm, stored }: StoredProps) {
           />
         )}
       </Field>
-    </div>
+    </Panel>
   )
 }
 
@@ -1627,59 +1656,59 @@ function ProwlarrPanel({ form, setForm, stored }: StoredProps) {
   const [groups, setGroups] = useState((form.p2p_groups ?? []).join(' '))
 
   return (
-    <Panel title="Prowlarr" icon={Search}>
-      <Field label="Instance URL">
-        <Input
-          value={form.prowlarr_url ?? ''}
-          onChange={(e) => setForm({ ...form, prowlarr_url: e.target.value })}
-          placeholder="http://prowlarr:9696"
-          className={INPUT}
-        />
-      </Field>
-
-      <SecretField
-        name="prowlarr_api_key"
-        label="API key"
-        form={form}
-        setForm={setForm}
-        stored={stored}
-      />
-
-      {stored.prowlarr_ready ? (
-        <Field label="Indexers">
-          <IndexerToggles
-            items={indexers.data}
-            unreachable={indexers.isError ? 'Prowlarr unreachable.' : null}
-            selected={form.prowlarr_indexer_ids ?? []}
-            onChange={(prowlarr_indexer_ids) => setForm({ ...form, prowlarr_indexer_ids })}
+    <>
+      <Panel title="Prowlarr" icon={Search}>
+        <Field label="Instance URL">
+          <Input
+            value={form.prowlarr_url ?? ''}
+            onChange={(e) => setForm({ ...form, prowlarr_url: e.target.value })}
+            placeholder="http://prowlarr:9696"
+            className={INPUT}
           />
         </Field>
-      ) : (
-        <NotYet label="Indexers" />
-      )}
 
-      <Field label="Freeleech only">
+        <SecretField
+          name="prowlarr_api_key"
+          label="API key"
+          form={form}
+          setForm={setForm}
+          stored={stored}
+        />
+
+        {stored.prowlarr_ready ? (
+          <Field label="Indexers">
+            <IndexerToggles
+              items={indexers.data}
+              unreachable={indexers.isError ? 'Prowlarr unreachable.' : null}
+              selected={form.prowlarr_indexer_ids ?? []}
+              onChange={(prowlarr_indexer_ids) => setForm({ ...form, prowlarr_indexer_ids })}
+            />
+          </Field>
+        ) : (
+          <NotYet label="Indexers" />
+        )}
+
         <Toggle
+          label="Freeleech only"
           id="freeleech-only"
           on={form.freeleech_only ?? true}
           onChange={(freeleech_only) => setForm({ ...form, freeleech_only })}
         />
-      </Field>
 
-      <Field label="Extra release groups to follow" hint="Separate them with spaces.">
-        <Input
-          value={groups}
-          onChange={(e) => {
-            setGroups(e.target.value)
-            setForm({ ...form, p2p_groups: e.target.value.split(/[\s,]+/).filter(Boolean) })
-          }}
-          spellCheck={false}
-          className={INPUT}
-        />
-      </Field>
-
-      <QbittorrentFields form={form} setForm={setForm} stored={stored} />
-    </Panel>
+        <Field label="Extra release groups to follow" hint="Separate them with spaces.">
+          <Input
+            value={groups}
+            onChange={(e) => {
+              setGroups(e.target.value)
+              setForm({ ...form, p2p_groups: e.target.value.split(/[\s,]+/).filter(Boolean) })
+            }}
+            spellCheck={false}
+            className={INPUT}
+          />
+        </Field>
+      </Panel>
+      <QbittorrentPanel form={form} setForm={setForm} stored={stored} />
+    </>
   )
 }
 
@@ -1705,13 +1734,12 @@ function SuwayomiPanel({ form, setForm }: StoredProps) {
         />
       </Field>
 
-      <Field label="Automatically add monitored comic series">
-        <Toggle
-          id="suwayomi-add"
-          on={form.suwayomi_add ?? false}
-          onChange={(on) => setForm({ ...form, suwayomi_add: on })}
-        />
-      </Field>
+      <Toggle
+        label="Automatically add monitored comic series"
+        id="suwayomi-add"
+        on={form.suwayomi_add ?? false}
+        onChange={(on) => setForm({ ...form, suwayomi_add: on })}
+      />
     </Panel>
   )
 }
@@ -1803,7 +1831,7 @@ function ScreensTab({ form, setForm, stored }: TabProps & { stored: Settings }) 
         >
           <Field label="Original languages">
             {unreachable ? (
-              <p className="text-xs text-ink-faint">{unreachable}</p>
+              <p className="text-sm text-ink-dim">{unreachable}</p>
             ) : (
               <LanguageFilter
                 languages={languages.data ?? []}
@@ -1861,8 +1889,7 @@ function ScreensTab({ form, setForm, stored }: TabProps & { stored: Settings }) 
           icon={Eye}
           note={
             <>
-              Select what you <Lit>always</Lit> want to show{' '}
-              <Lit>when it is paired to something you hide</Lit>
+              Wins over <Lit>something you hide</Lit>
             </>
           }
         >
@@ -1959,7 +1986,7 @@ function ArrPanel({ app, form, setForm, stored }: TabProps & { app: Arr; stored:
               onValueChange={(id) => set({ [`${app}_profile_id`]: Number(id) })}
               disabled={!profiles.data?.length}
             >
-              <SelectTrigger className="w-full border-line bg-base">
+              <SelectTrigger className="w-full border-line-strong bg-ground">
                 <SelectValue
                   placeholder={profiles.isError ? `${LIBRARY_NAME[app]} unreachable.` : undefined}
                 />
@@ -1980,7 +2007,7 @@ function ArrPanel({ app, form, setForm, stored }: TabProps & { app: Arr; stored:
               onValueChange={(path) => set({ [`${app}_root`]: path })}
               disabled={!folders.data?.length}
             >
-              <SelectTrigger className="w-full border-line bg-base">
+              <SelectTrigger className="w-full border-line-strong bg-ground">
                 <SelectValue
                   placeholder={folders.isError ? `${LIBRARY_NAME[app]} unreachable.` : undefined}
                 />
@@ -1995,13 +2022,12 @@ function ArrPanel({ app, form, setForm, stored }: TabProps & { app: Arr; stored:
             </Select>
           </Field>
 
-          <Field label={added}>
-            <Toggle
-              id={`${app}-add`}
-              on={form[`${app}_add`] ?? false}
-              onChange={(on) => set({ [`${app}_add`]: on })}
-            />
-          </Field>
+          <Toggle
+            label={added}
+            id={`${app}-add`}
+            on={form[`${app}_add`] ?? false}
+            onChange={(on) => set({ [`${app}_add`]: on })}
+          />
         </>
       ) : (
         <NotYet label="Quality profile and root folder" />
@@ -2081,8 +2107,7 @@ function BooksTab({ form, setForm, stored }: TabProps & { stored: Settings }) {
           icon={Eye}
           note={
             <>
-              Select what you <Lit>always</Lit> want to show{' '}
-              <Lit>when it is paired to something you hide</Lit>
+              Wins over <Lit>something you hide</Lit>
             </>
           }
         >
@@ -2293,7 +2318,7 @@ function MakerSearch({
                     )}
                   />
                   <span className="min-w-0 truncate">{entity.name}</span>
-                  <span className="ml-auto shrink-0 text-2xs text-ink-faint">{entity.meta}</span>
+                  <span className="ml-auto shrink-0 text-xs text-ink-dim">{entity.meta}</span>
                 </CommandItem>
               ))}
             </CommandGroup>
@@ -2324,7 +2349,7 @@ function FilterSelect({
   selected: string[]
   onChange: (next: string[]) => void
 }) {
-  if (unreachable) return <p className="text-xs text-ink-faint">{unreachable}</p>
+  if (unreachable) return <p className="text-sm text-ink-dim">{unreachable}</p>
   const named = (value: string) => options?.find((o) => o.value === value)?.label ?? value
   const toggle = (value: string) =>
     onChange(selected.includes(value) ? selected.filter((v) => v !== value) : [...selected, value])
@@ -2399,8 +2424,7 @@ function ComicsTab({ form, setForm, stored }: TabProps & { stored: Settings }) {
           icon={Eye}
           note={
             <>
-              Select what you <Lit>always</Lit> want to show{' '}
-              <Lit>when it is paired to something you hide</Lit>
+              Wins over <Lit>something you hide</Lit>
             </>
           }
         >
@@ -2415,7 +2439,7 @@ function ComicsTab({ form, setForm, stored }: TabProps & { stored: Settings }) {
           icon={Newspaper}
           note={
             <>
-              Select the publishers whose #1s it names, <Lit>every one</Lit> while none is selected
+              Names the #1s of <Lit>every one</Lit> while empty
             </>
           }
         >
@@ -2508,13 +2532,12 @@ function NotificationsPanel({
       icon={Bell}
       note={stored.notify_ready ? 'Server time' : say('Add a destination under {general} first')}
     >
-      <Field label="Send">
-        <Toggle
-          id={`${category}-notify`}
-          on={on}
-          onChange={(next) => setForm({ ...form, [fields.on]: next })}
-        />
-      </Field>
+      <Toggle
+        label="Send"
+        id={`${category}-notify`}
+        on={on}
+        onChange={(next) => setForm({ ...form, [fields.on]: next })}
+      />
 
       <CategoryPlaces category={category} form={form} setForm={setForm} />
 
@@ -2568,7 +2591,7 @@ function HourSelect({
       <SelectTrigger
         size="sm"
         aria-label={label}
-        className="border-line bg-base text-xs tabular-nums data-[size=sm]:h-7"
+        className="border-line-strong bg-ground text-sm tabular-nums"
       >
         <SelectValue />
       </SelectTrigger>
@@ -2607,7 +2630,7 @@ function ScheduleRows({
         const unit = weeks ? 7 : 1
         const count = row.days / unit
         return (
-          <div key={index} className="flex flex-wrap items-center gap-2 text-xs text-ink-dim">
+          <div key={index} className="flex flex-wrap items-center gap-2 text-sm text-ink-dim">
             {index === 0 ? (
               <span className="text-ink">1 day before</span>
             ) : (
@@ -2624,7 +2647,7 @@ function ScheduleRows({
                       days: Math.min(MOST_DAYS, Math.max(0, Number(e.target.value) || 0) * unit),
                     })
                   }
-                  className={cn(INPUT, 'h-7 w-16 text-xs tabular-nums')}
+                  className={cn(INPUT, 'h-8 w-16 text-sm tabular-nums')}
                 />
                 <Select
                   value={weeks ? 'weeks' : 'days'}
@@ -2638,7 +2661,7 @@ function ScheduleRows({
                   <SelectTrigger
                     size="sm"
                     aria-label="Unit"
-                    className="border-line bg-base text-xs data-[size=sm]:h-7"
+                    className="border-line-strong bg-ground text-sm"
                   >
                     <SelectValue />
                   </SelectTrigger>
@@ -2662,7 +2685,7 @@ function ScheduleRows({
                 size="icon-sm"
                 aria-label="Remove"
                 onClick={() => onChange(rows.filter((_, i) => i !== index))}
-                className="text-ink-faint hover:text-bad"
+                className="text-ink-dim hover:text-bad"
               >
                 <X className="size-3.5" />
               </Button>
@@ -2695,7 +2718,7 @@ function QuietHours({
 }) {
   const on = value.length === 2
   return (
-    <div className="flex flex-wrap items-center gap-2.5 text-xs text-ink-dim">
+    <div className="flex flex-wrap items-center gap-2.5 text-sm text-ink-dim">
       <Switch id={id} checked={on} onCheckedChange={(next) => onChange(next ? [22, 7] : [])} />
       {on ? (
         <>
@@ -2709,7 +2732,7 @@ function QuietHours({
           <HourSelect label="End" value={value[1]} onChange={(end) => onChange([value[0], end])} />
         </>
       ) : (
-        <Label htmlFor={id} className="text-xs font-normal text-ink-dim">
+        <Label htmlFor={id} className="text-sm font-normal text-ink-dim">
           Disabled
         </Label>
       )}
@@ -2729,26 +2752,27 @@ function FavouritesPanel({ category, form, setForm }: TabProps & { category: Fav
   const fields = FAVOURITE_FIELDS[category]
   return (
     <Panel title="Favourites" icon={Star}>
-      <Field label="Automatically notify">
-        <Toggle
-          id={`${category}-favourites-notify`}
-          on={form[fields.notify] ?? true}
-          onChange={(on) => setForm({ ...form, [fields.notify]: on })}
-        />
-      </Field>
-      <Field label="Automatically monitor">
-        <Toggle
-          id={`${category}-favourites-monitor`}
-          on={form[fields.monitor] ?? false}
-          onChange={(on) => setForm({ ...form, [fields.monitor]: on })}
-        />
-      </Field>
+      <Toggle
+        label="Automatically notify"
+        id={`${category}-favourites-notify`}
+        on={form[fields.notify] ?? true}
+        onChange={(on) => setForm({ ...form, [fields.notify]: on })}
+      />
+      <Toggle
+        label="Automatically monitor"
+        id={`${category}-favourites-monitor`}
+        on={form[fields.monitor] ?? false}
+        onChange={(on) => setForm({ ...form, [fields.monitor]: on })}
+      />
     </Panel>
   )
 }
 
-/** Setup tags every panel Optional, since Robin runs without any of them. */
+/** Setup's integrations: every one optional, and what one holds picked once a test sets it. */
 const OptionalPanels = createContext(false)
+
+/** Inside a window, which draws the title, a panel is its fields alone. */
+const InWindow = createContext(false)
 
 function Panel({
   title,
@@ -2761,42 +2785,40 @@ function Panel({
   note?: React.ReactNode
   children: React.ReactNode
 }) {
-  const optional = useContext(OptionalPanels)
+  if (useContext(InWindow))
+    return (
+      <div className="space-y-5">
+        {note ? <p className="text-sm text-ink-dim">{note}</p> : null}
+        {children}
+      </div>
+    )
   return (
-    <Section
-      title={
-        optional ? (
-          <>
-            {title}
-            <ReleaseTag tag="Optional" className="ml-2" />
-          </>
-        ) : (
-          title
-        )
-      }
-      icon={icon}
-      note={note}
-    >
+    <Section title={title} icon={icon} note={note}>
       <PanelBody className="space-y-5">{children}</PanelBody>
     </Section>
   )
 }
 
+/** A switch at the right of its name, or alone beside another control where it has none. */
 function Toggle({
   id,
+  label,
   on,
   onChange,
 }: {
   id: string
+  label?: string
   on: boolean
   onChange: (on: boolean) => void
 }) {
+  const knob = <Switch id={id} checked={on} onCheckedChange={onChange} />
+  if (!label) return knob
   return (
-    <div className="flex items-center gap-2.5">
-      <Switch id={id} checked={on} onCheckedChange={onChange} />
-      <Label htmlFor={id} className="text-xs font-normal text-ink-dim">
-        {on ? 'Enabled' : 'Disabled'}
+    <div className="flex min-h-6 items-center justify-between gap-3 max-md:min-h-11">
+      <Label htmlFor={id} className="flex-1 text-sm font-medium text-ink">
+        {label}
       </Label>
+      {knob}
     </div>
   )
 }
@@ -2813,7 +2835,7 @@ function IndexerToggles({
   selected: number[]
   onChange: (next: number[]) => void
 }) {
-  if (unreachable) return <p className="text-xs text-ink-faint">{unreachable}</p>
+  if (unreachable) return <p className="text-sm text-ink-dim">{unreachable}</p>
 
   return (
     <ToggleGroup
@@ -2892,7 +2914,7 @@ function SetupIntegrations(props: StoredProps) {
       {groups.map(({ key, label: title, icon: Icon, entries }) => (
         <section key={key}>
           <Rise i={i++} className="mb-4 flex items-center justify-center gap-2.5">
-            <Icon className="size-4 text-ink-faint" />
+            <Icon className="size-4 text-ink-dim" />
             <h2 className="text-lg font-semibold tracking-tight text-ink">{title}</h2>
           </Rise>
           <div className="flex flex-wrap justify-center gap-3">
@@ -2911,16 +2933,18 @@ function SetupIntegrations(props: StoredProps) {
         </section>
       ))}
       <Dialog open={open !== null} onOpenChange={(next) => (next ? null : setOpen(null))}>
-        <DialogContent className="max-h-[calc(100svh-2rem)] overflow-y-auto border-0 bg-transparent p-0 shadow-none sm:max-w-md">
-          <DialogTitle className="sr-only">{open ? SERVICE_LABELS[open] : ''}</DialogTitle>
-          {Open ? <Open {...props} /> : null}
-          {open ? <TestRow service={open} form={props.form} /> : null}
-          <div className="flex justify-center">
+        <DialogContent>
+          <DialogBar icon={Blocks} title={open ? SERVICE_LABELS[open] : ''} />
+          <DialogBody className="space-y-5">
+            <InWindow.Provider value>{Open ? <Open {...props} /> : null}</InWindow.Provider>
+            {open ? <TestRow service={open} form={props.form} /> : null}
+          </DialogBody>
+          <DialogFooter>
             <Button onClick={() => save.mutate()} disabled={save.isPending}>
-              {save.isPending ? <Spinner className="size-4" /> : <Save className="size-4" />}
+              {save.isPending ? <Spinner /> : <Save />}
               Save
             </Button>
-          </div>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </div>
@@ -2929,13 +2953,13 @@ function SetupIntegrations(props: StoredProps) {
 
 /**
  * A pick that only appears once its service is set, named until then, so it is not missed. In
- * setup, whose integrations alone set `OptionalPanels`, a test sets it.
+ * setup's integrations a test sets it.
  */
 function NotYet({ label }: { label: string }) {
   const setup = useContext(OptionalPanels)
   return (
     <Field label={label}>
-      <p className="text-xs text-ink-faint">{setup ? 'Test to pick' : 'Save to pick'}</p>
+      <p className="text-sm text-ink-dim">{setup ? 'Test to pick' : 'Save to pick'}</p>
     </Field>
   )
 }
@@ -2974,7 +2998,7 @@ function SourceStep({ category, ...props }: StoredProps & { category: Category }
       <Rise i={0}>
         <Source {...props} />
       </Rise>
-      <p className="mt-4 text-center text-xs text-ink-faint">
+      <p className="mt-4 text-center text-sm text-ink-dim">
         If you do not set this up, you will not get {data} data
       </p>
       <div className="mt-6">
@@ -3133,13 +3157,13 @@ export function Setup({ step }: { step: string }) {
   const body = settings.data ? <Body form={form} setForm={setForm} stored={settings.data} /> : null
 
   return (
-    <div className="flex min-h-svh flex-col items-center bg-base px-4 py-10 sm:py-14">
+    <div className="flex min-h-svh flex-col items-center bg-ground px-4 py-10 sm:py-14">
       <header className="rise flex flex-col items-center gap-3">
         <Mark theme={theme} className="size-16" />
-        <span className="text-2xl font-semibold tracking-tight text-ink">Robin</span>
+        <Wordmark className="h-7 w-auto text-ink" />
       </header>
 
-      <nav className="mt-8 flex flex-wrap justify-center gap-1" aria-label="Setup">
+      <nav className="mt-8 flex w-full justify-center md:flex-wrap md:gap-1" aria-label="Setup">
         {SETUP.map(({ slug, label, icon: Icon }, i) => (
           <button
             key={slug}
@@ -3148,10 +3172,14 @@ export function Setup({ step }: { step: string }) {
             aria-current={i === at ? 'step' : undefined}
             onClick={() => move(i)}
             disabled={go.isPending || blocked(i)}
-            className={controlClass(i === at)}
+            className={cn(
+              controlClass(i === at),
+              'max-md:min-w-0 max-md:flex-1 max-md:justify-center max-md:px-0 md:h-8.5',
+              i !== at && 'max-md:border-transparent max-md:bg-transparent',
+            )}
           >
-            <Icon className="size-3.5" />
-            <span className="hidden sm:inline">{label}</span>
+            <Icon className="size-4" />
+            <span className="hidden md:inline">{label}</span>
           </button>
         ))}
       </nav>
@@ -3198,7 +3226,7 @@ export function Setup({ step }: { step: string }) {
         <Button
           variant="link"
           size="sm"
-          className="mt-3 text-ink-faint"
+          className="mt-3 text-ink-dim"
           onClick={() => move(null)}
           disabled={go.isPending}
         >

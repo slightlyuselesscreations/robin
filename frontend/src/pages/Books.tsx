@@ -110,7 +110,23 @@ export function Books() {
 
   return (
     <Page>
-      <PageHeader title="Books" icon={LibraryBig}>
+      <PageHeader
+        title="Books"
+        icon={LibraryBig}
+        options={
+          <Options controls={controls} header={HEADER_CONTROLS}>
+            <ViewSwitch value={view} onChange={(next) => set({ view: next })} />
+            <Control label="Genre">
+              <FilterSelect
+                value={filters.genre}
+                all="All genres"
+                options={genreOptions ?? []}
+                onChange={(genre) => set({ genre })}
+              />
+            </Control>
+          </Options>
+        }
+      >
         {types.length ? (
           <Segmented
             label="Type"
@@ -125,17 +141,6 @@ export function Books() {
           value={pickOf(values.order, ORDER)}
           onChange={(order) => set({ order })}
         />
-        <Options controls={controls} header={HEADER_CONTROLS}>
-          <ViewSwitch value={view} onChange={(next) => set({ view: next })} />
-          <Control label="Genre">
-            <FilterSelect
-              value={filters.genre}
-              all="All genres"
-              options={genreOptions ?? []}
-              onChange={(genre) => set({ genre })}
-            />
-          </Control>
-        </Options>
       </PageHeader>
 
       {books.isPending ? (

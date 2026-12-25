@@ -1,16 +1,17 @@
 import { useQuery } from '@tanstack/react-query'
-import { BookOpen, CalendarDays, ChevronLeft, ChevronRight, Library, Newspaper } from 'lucide-react'
+import { BookOpen, ChevronLeft, ChevronRight, Library, Newspaper } from 'lucide-react'
+import { useIsMobile } from '@/hooks/use-mobile'
 import { useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 
 import { ComicDialog } from '@/components/ComicDialog'
+import { Button } from '@/components/ui/button'
 import { Calendar } from '@/components/ui/calendar'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { ComicMenu, SeriesMenu } from '@/components/ItemMenus'
 import { GridLoading, Items } from '@/components/MediaCard'
 import {
   Control,
-  ControlGroup,
   FilterSelect,
   Notice,
   Options,
@@ -25,11 +26,11 @@ import {
 import { SeriesDialog } from '@/components/SeriesDialog'
 import { type Comic, api, errorText } from '@/lib/api'
 import { useSettings } from '@/lib/categories'
-import { HEADER_CONTROLS, ORDERS, asView, narrowed, pickOf, usePageControls } from '@/lib/controls'
+import { ORDERS, asView, narrowed, pickOf, usePageControls } from '@/lib/controls'
 import { comicItem, comicMonitorOf, seriesItem } from '@/lib/items'
 import { useComic } from '@/lib/monitor'
 import { useDialogParam, withParam } from '@/lib/params'
-import { cn, controlClass, isoDay, localDay, monthStart } from '@/lib/utils'
+import { isoDay, localDay, monthStart, shortDay } from '@/lib/utils'
 
 type Source = 'metron' | 'suwayomi'
 
@@ -91,16 +92,11 @@ function WeekPicker({ week, onPick }: { week?: string; onPick: (week: string) =>
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <button
-          type="button"
-          aria-label="Week"
-          className={cn(controlClass(), 'text-ink tabular-nums')}
-        >
-          {week ?? ''}
-          <CalendarDays className="size-3.5" />
-        </button>
+        <Button variant="ghost" className="px-2">
+          {day ? `Week of ${shortDay(day)}` : 'Week'}
+        </Button>
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-auto p-0">
+      <PopoverContent className="w-auto p-0">
         <Calendar
           mode="single"
           selected={day}
@@ -128,6 +124,7 @@ export function Comics() {
     publisher: '',
   })
   const { values } = controls
+  const phone = useIsMobile()
   const view = asView(values.view, 'cover')
   const firsts = pickOf(values.type, TYPES) === 'first'
   const order = pickOf(values.order, ORDER)
@@ -186,38 +183,36 @@ export function Comics() {
   const week = issues.data?.week
   const go = (to: string | null) => controls.set({ week: to, comic: null })
   const weekControls = (
-    <ControlGroup>
+    <div className="flex items-center justify-center gap-1.5">
+      <Tip content="Previous week">
+        <Button
+          variant="outline"
+          size="icon"
+          aria-label="Previous week"
+          onClick={() => issues.data?.previous && go(issues.data.previous)}
+          disabled={!issues.data?.previous}
+        >
+          <ChevronLeft />
+        </Button>
+      </Tip>
+      <WeekPicker week={week ?? asked} onPick={go} />
+      <Tip content="Next week">
+        <Button
+          variant="outline"
+          size="icon"
+          aria-label="Next week"
+          onClick={() => issues.data && go(issues.data.next)}
+          disabled={!issues.data}
+        >
+          <ChevronRight />
+        </Button>
+      </Tip>
       {asked ? (
-        <button type="button" onClick={() => go(null)} className={controlClass()}>
+        <Button variant="ghost" onClick={() => go(null)}>
           This week
-        </button>
+        </Button>
       ) : null}
-      <div className="flex items-center gap-1">
-        <Tip content="Previous week">
-          <button
-            type="button"
-            aria-label="Previous week"
-            onClick={() => issues.data?.previous && go(issues.data.previous)}
-            disabled={!issues.data?.previous}
-            className={cn(controlClass(), 'px-1.5')}
-          >
-            <ChevronLeft className="size-3.5" />
-          </button>
-        </Tip>
-        <WeekPicker week={week ?? asked} onPick={go} />
-        <Tip content="Next week">
-          <button
-            type="button"
-            aria-label="Next week"
-            onClick={() => issues.data && go(issues.data.next)}
-            disabled={!issues.data}
-            className={cn(controlClass(), 'px-1.5')}
-          >
-            <ChevronRight className="size-3.5" />
-          </button>
-        </Tip>
-      </div>
-    </ControlGroup>
+    </div>
   )
   const openId = params.get('comic')
   const listed = every.find((c) => c.id === openId)
@@ -233,60 +228,57 @@ export function Comics() {
     ...(named ? { tag: comic.number === '1' ? '#1' : null, tagTip: null } : {}),
     menu: <ComicMenu comic={comic} week={week} />,
   })
-  const panelControls = (
-    <div className="flex flex-wrap items-center justify-end gap-2">
-      {source === 'metron' ? weekControls : null}
-      {suwayomi ? (
-        <Segmented
-          label="Source"
-          options={SOURCES}
-          value={source}
-          onChange={(next) => controls.set({ source: next })}
-        />
-      ) : null}
-    </div>
-  )
-
   return (
     <Page>
-      <PageHeader title="Comics" icon={BookOpen}>
+      <PageHeader
+        title="Comics"
+        icon={BookOpen}
+        options={
+          <Options controls={controls} header={['type', 'source']}>
+            <ViewSwitch value={view} onChange={(next) => controls.set({ view: next })} />
+            <Control label="Order">
+              <Segmented
+                label="Order"
+                options={ORDER}
+                value={order}
+                onChange={(next) => controls.set({ order: next })}
+              />
+            </Control>
+            {source === 'metron' && publishers.length > 1 ? (
+              <Control label="Publisher">
+                <FilterSelect
+                  value={picked}
+                  all="All publishers"
+                  options={publishers}
+                  onChange={(publisher) => controls.set({ publisher })}
+                />
+              </Control>
+            ) : null}
+          </Options>
+        }
+      >
         <Segmented
           label="Type"
           options={[...TYPES]}
           value={firsts ? 'first' : 'all'}
           onChange={(type) => controls.set({ type })}
         />
-        <Segmented
-          label="Order"
-          options={ORDER}
-          value={order}
-          onChange={(next) => controls.set({ order: next })}
-        />
-        <Options controls={controls} header={[...HEADER_CONTROLS, 'source']}>
-          <ViewSwitch value={view} onChange={(next) => controls.set({ view: next })} />
-          {source === 'metron' && publishers.length > 1 ? (
-            <Control label="Publisher">
-              <FilterSelect
-                value={picked}
-                all="All publishers"
-                options={publishers}
-                onChange={(publisher) => controls.set({ publisher })}
-              />
-            </Control>
-          ) : null}
-        </Options>
+        {suwayomi ? (
+          <Segmented
+            label="Source"
+            options={SOURCES}
+            value={source}
+            onChange={(next) => controls.set({ source: next })}
+          />
+        ) : null}
+        {source === 'metron' && !phone ? weekControls : null}
       </PageHeader>
+      {source === 'metron' && phone ? weekControls : null}
 
       <Sections>
         {panels ? (
-          panels.map(({ key, title, named, comics: published }, i) => (
-            <Section
-              key={key}
-              title={title}
-              icon={Newspaper}
-              count={published.length}
-              action={i === 0 ? panelControls : undefined}
-            >
+          panels.map(({ key, title, named, comics: published }) => (
+            <Section key={key} title={title} icon={Newspaper} count={published.length}>
               <Items
                 view={view}
                 metaLabel="Release"
@@ -307,7 +299,6 @@ export function Comics() {
                   ? every.length
                   : undefined
             }
-            action={panelControls}
           >
             {source === 'suwayomi' ? (
               latest.isPending ? (

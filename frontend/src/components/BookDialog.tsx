@@ -1,29 +1,30 @@
 import { useQuery } from '@tanstack/react-query'
-import { BookmarkCheck, BookmarkPlus } from 'lucide-react'
+import { BookmarkCheck, BookmarkPlus, LibraryBig, Star } from 'lucide-react'
 
 import {
-  Actions,
   CountdownButton,
   Fact,
   Facts,
   FavouriteFact,
-  Links,
-  MediaBanner,
+  MediaBar,
   MediaBody,
   MediaDialog,
   MediaFooter,
   MediaHead,
+  MediaSide,
+  MediaWait,
   MonitorButton,
   OutLink,
+  SideLine,
   Summary,
+  Until,
 } from '@/components/MediaDialog'
-import { Notice } from '@/components/Page'
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
-import { type BookDetail, REMINDER_STATE, STATE_LABEL, api, errorText } from '@/lib/api'
+import { type BookDetail, REMINDER_STATE, STATE_LABEL, api } from '@/lib/api'
 import { useBookReminders, useShelf } from '@/lib/bookReminders'
 import { calendarDay, seriesLabel } from '@/lib/items'
-import { outBeforeMonth } from '@/lib/utils'
+import { ahead, outBeforeMonth } from '@/lib/utils'
 
 /** One book, opened from any page by `?book=<hardcover id>`. */
 export function BookDialog({ id, onClose }: { id: number | null; onClose: () => void }) {
@@ -41,62 +42,63 @@ function Body({ id }: { id: number }) {
     staleTime: 60 * 60_000,
   })
 
-  if (detail.isPending)
-    return (
-      <div className="flex h-72 items-center justify-center">
-        <Spinner className="size-8 text-ink-dim" />
-      </div>
-    )
-  if (detail.isError)
-    return (
-      <div className="p-6">
-        <Notice tone="bad">{errorText(detail.error, 'Hardcover is unreachable')}</Notice>
-      </div>
-    )
+  if (!detail.data)
+    return <MediaWait icon={LibraryBig} title="Book" source="Hardcover" query={detail} />
   return <Detail book={detail.data} />
 }
 
 function Detail({ book }: { book: BookDetail }) {
   return (
     <>
-      <MediaBanner image={book.cover} cover />
-      <MediaBody>
+      <MediaBar icon={LibraryBig} title={book.title} />
+      <MediaBody
+        side={
+          <MediaSide
+            art={book.cover}
+            shape="cover"
+            title={book.title}
+            links={<OutLink href={book.hardcover}>Hardcover</OutLink>}
+          >
+            <Until date={book.date} />
+            {book.series ? (
+              <SideLine icon={LibraryBig}>{seriesLabel(book.series) ?? book.series.name}</SideLine>
+            ) : null}
+          </MediaSide>
+        }
+      >
         <MediaHead
-          art={book.cover}
-          shape="cover"
           title={book.title}
-          meta={[
-            calendarDay(book.date),
-            book.pages ? `${book.pages} pages` : null,
-            book.rating ? `${book.rating} on Hardcover` : null,
-            book.readers ? `${book.readers} readers` : null,
-          ]}
-        >
-          {book.subtitle ? <p className="text-xs text-ink-faint">{book.subtitle}</p> : null}
-          <Facts>
-            <FavouriteFact label="Author" category="books" kind="author" refs={book.author_refs} />
-            <FavouriteFact
-              label="Series"
-              category="books"
-              kind="series"
-              refs={
-                book.series
-                  ? [{ id: book.series.id, name: seriesLabel(book.series) ?? book.series.name }]
-                  : null
-              }
-            />
-            <Fact label="Genres" value={book.genres} />
-          </Facts>
-          <Links>
-            <OutLink href={book.hardcover}>Hardcover</OutLink>
-          </Links>
-        </MediaHead>
-        {book.headline ? (
-          <p className="shrink-0 text-sm text-ink-dim italic">{book.headline}</p>
+          meta={[book.subtitle, book.pages && `${book.pages} pages`]}
+          tagline={book.headline}
+        />
+        {book.rating || book.readers ? (
+          <p className="flex items-center gap-3 text-base text-ink-dim">
+            {book.rating ? (
+              <span className="flex items-center gap-1.5 font-medium text-ink">
+                <Star className="size-4 fill-star text-star" />
+                {book.rating}
+              </span>
+            ) : null}
+            {book.readers ? `${book.readers.toLocaleString()} readers on Hardcover` : null}
+          </p>
         ) : null}
         {book.overview ? <Summary>{book.overview}</Summary> : null}
-        <Footer book={book} />
+        <Facts>
+          <FavouriteFact label="Author" category="books" kind="author" refs={book.author_refs} />
+          <FavouriteFact
+            label="Series"
+            category="books"
+            kind="series"
+            refs={
+              book.series
+                ? [{ id: book.series.id, name: seriesLabel(book.series) ?? book.series.name }]
+                : null
+            }
+          />
+          <Fact label="Genres" value={book.genres} />
+        </Facts>
       </MediaBody>
+      <Footer book={book} />
     </>
   )
 }
@@ -118,45 +120,45 @@ function Footer({ book }: { book: BookDetail }) {
           ? {
               state: REMINDER_STATE[shown.status],
               origin: shown.origin,
-              text: STATE_LABEL[REMINDER_STATE[shown.status]],
+              text:
+                shown.status === 'waiting' && ahead(book.date)
+                  ? `Waiting for ${calendarDay(book.date)}`
+                  : STATE_LABEL[REMINDER_STATE[shown.status]],
             }
           : null
       }
     >
-      <Actions>
-        {ready && (mine.length > 0 || !outBeforeMonth(book.date)) ? (
-          <MonitorButton
-            monitored={mine.length > 0}
-            pending={choose.isPending}
-            onMonitor={() => choose.mutate(true)}
-            onStop={() => choose.mutate(false)}
-          />
-        ) : null}
-        <Button
-          variant="ghost"
-          onClick={() => shelf.set.mutate(!shelf.want)}
-          disabled={!shelf.loaded || shelf.set.isPending}
-          className="gap-2 text-ink-dim hover:text-accent"
-        >
-          {shelf.set.isPending ? (
-            <Spinner className="size-4" />
-          ) : shelf.want ? (
-            <BookmarkCheck className="size-4" />
-          ) : (
-            <BookmarkPlus className="size-4" />
-          )}
-          {shelf.want ? 'On Want to Read' : 'Want to Read'}
-        </Button>
-        <CountdownButton
-          target={{
-            category: 'books',
-            target: `book=${book.id}`,
-            title: book.title,
-            image: book.cover,
-            date: book.date,
-          }}
+      <CountdownButton
+        target={{
+          category: 'books',
+          target: `book=${book.id}`,
+          title: book.title,
+          image: book.cover,
+          date: book.date,
+        }}
+      />
+      <Button
+        variant="outline"
+        onClick={() => shelf.set.mutate(!shelf.want)}
+        disabled={!shelf.loaded || shelf.set.isPending}
+      >
+        {shelf.set.isPending ? (
+          <Spinner className="size-4" />
+        ) : shelf.want ? (
+          <BookmarkCheck className="size-4" />
+        ) : (
+          <BookmarkPlus className="size-4" />
+        )}
+        {shelf.want ? 'On Want to Read' : 'Want to Read'}
+      </Button>
+      {ready && (mine.length > 0 || !outBeforeMonth(book.date)) ? (
+        <MonitorButton
+          monitored={mine.length > 0}
+          pending={choose.isPending}
+          onMonitor={() => choose.mutate(true)}
+          onStop={() => choose.mutate(false)}
         />
-      </Actions>
+      ) : null}
     </MediaFooter>
   )
 }

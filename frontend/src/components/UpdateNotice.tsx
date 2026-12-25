@@ -1,20 +1,29 @@
 import { useQuery } from '@tanstack/react-query'
-import { ArrowUpCircle, ExternalLink } from 'lucide-react'
+import { ArrowUpCircle, Copy, ExternalLink } from 'lucide-react'
 import { useState } from 'react'
+import { toast } from 'sonner'
 
-import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
+import { Button } from '@/components/ui/button'
+import { Dialog, DialogBar, DialogBody, DialogContent, DialogFooter } from '@/components/ui/dialog'
 import { api } from '@/lib/api'
-import { day } from '@/lib/items'
-import { cn, controlClass } from '@/lib/utils'
+import { calendarDay } from '@/lib/items'
+import { isoDay } from '@/lib/utils'
 
 /** The update command on the Docker host, which only pulls. */
 const UPDATE = 'docker compose pull && docker compose up -d'
 
 /**
- * Beside the version in the sidebar while GitHub has a newer Robin, opening its release
- * notes and how to update.
+ * Shown while GitHub has a newer Robin, opening its release notes and how to update. Until then
+ * it is `fallback`, the version in the sidebar.
  */
-export function UpdateNotice() {
+export function UpdateNotice({
+  wide = false,
+  fallback = null,
+}: {
+  /** A button in words, for a phone. */
+  wide?: boolean
+  fallback?: React.ReactNode
+}) {
   const [open, setOpen] = useState(false)
   const { data: found } = useQuery({
     queryKey: ['update'],
@@ -22,55 +31,68 @@ export function UpdateNotice() {
     staleTime: 60 * 60_000,
     retry: false,
   })
-  if (!found) return null
+  if (!found) return fallback
   return (
     <>
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        className="inline-flex items-center gap-1 font-mono text-2xs text-accent hover:underline"
-      >
-        <ArrowUpCircle className="size-3" />v{found.version}
-      </button>
+      {wide ? (
+        <Button variant="outline" onClick={() => setOpen(true)} className="text-accent">
+          <ArrowUpCircle />v{found.version} is out
+        </Button>
+      ) : (
+        <button
+          type="button"
+          aria-label={`Robin v${found.version} is out`}
+          onClick={() => setOpen(true)}
+          className="pointer-events-auto inline-flex items-center gap-1 text-accent hover:underline"
+        >
+          <ArrowUpCircle className="size-3" />v{found.version}
+        </button>
+      )}
 
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="flex max-h-[80dvh] flex-col gap-4 border-line bg-surface sm:max-w-lg">
-          <div className="flex items-baseline gap-2">
-            <DialogTitle className="text-base font-semibold text-ink">
-              Robin {found.version}
-            </DialogTitle>
-            <span className="text-2xs text-ink-faint">{day(found.published)}</span>
-          </div>
-
-          {found.notes ? (
-            <div className="min-h-0 overflow-y-auto">
-              <Markdown text={found.notes} />
+        <DialogContent className="md:max-w-xl">
+          <DialogBar icon={ArrowUpCircle} title={`Robin v${found.version}`} />
+          <DialogBody className="space-y-4 text-sm">
+            <p className="text-ink-dim">
+              Out since {calendarDay(isoDay(new Date(found.published)))}
+            </p>
+            {found.notes ? <Markdown text={found.notes} /> : null}
+            <h3 className="pt-2 text-base font-medium text-ink">Update on the Docker host</h3>
+            <div className="flex items-center gap-2">
+              <code className="min-w-0 flex-1 rounded-md border border-line bg-ground px-3 py-2.5 font-mono text-xs break-words text-ink">
+                {UPDATE}
+              </code>
+              {/* The clipboard needs HTTPS or localhost. */}
+              {navigator.clipboard ? (
+                <Button
+                  variant="outline"
+                  size="icon"
+                  aria-label="Copy the command"
+                  onClick={() =>
+                    void navigator.clipboard.writeText(UPDATE).then(() => toast.success('Copied'))
+                  }
+                  className="max-md:size-11"
+                >
+                  <Copy />
+                </Button>
+              ) : null}
             </div>
-          ) : null}
-
-          <div className="flex flex-col gap-2">
-            <span className="text-xs font-medium text-ink">Update on the Docker host</span>
-            <code className="rounded-md border border-line bg-base px-3 py-2 font-mono text-xs text-ink">
-              {UPDATE}
-            </code>
-          </div>
-
-          <a
-            href={found.url}
-            target="_blank"
-            rel="noreferrer"
-            className={cn(controlClass(), 'self-start')}
-          >
-            <ExternalLink className="size-3.5" />
-            GitHub
-          </a>
+          </DialogBody>
+          <DialogFooter>
+            <Button variant="outline" asChild>
+              <a href={found.url} target="_blank" rel="noreferrer">
+                <ExternalLink />
+                Read it on GitHub
+              </a>
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </>
   )
 }
 
-const CODE = 'rounded-sm bg-base px-1 font-mono text-xs text-ink'
+const CODE = 'rounded-sm bg-ground px-1 font-mono text-xs text-ink'
 
 /**
  * Release notes as GitHub writes them: headings, lists, paragraphs and fenced code, with inline
@@ -86,13 +108,13 @@ function Markdown({ text }: { text: string }) {
       const code: string[] = []
       while (++i < lines.length && !lines[i].startsWith('```')) code.push(lines[i])
       blocks.push(
-        <pre key={i} className="overflow-x-auto rounded-md border border-line bg-base px-3 py-2">
+        <pre key={i} className="overflow-x-auto rounded-md border border-line bg-ground px-3 py-2">
           <code className="font-mono text-xs text-ink">{code.join('\n')}</code>
         </pre>,
       )
     } else if (/^#{1,6} /.test(line)) {
       blocks.push(
-        <h3 key={i} className="pt-2 text-xs font-semibold tracking-wider text-ink uppercase">
+        <h3 key={i} className="pt-2 text-base font-medium text-ink">
           {inline(line.replace(/^#+ /, ''))}
         </h3>,
       )

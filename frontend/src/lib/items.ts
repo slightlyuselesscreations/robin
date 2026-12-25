@@ -57,8 +57,6 @@ export type Item = {
   /** The platform a digital release or a show is on, named in place of the tag. */
   platform?: PlatformTag | null
   status?: Status | null
-  /** Already handed off. The artwork fades back so what is still open leads. */
-  settled?: boolean
   /** The favourite it comes from, by name, starred after the title. */
   favourite?: string | null
   /** The Radarr or Sonarr library holding it, its title in that app's colour. */
@@ -197,7 +195,6 @@ export function gameItem(game: Game, to: string, monitor?: MonitoredGame | null)
     meta: releaseLabel(game.first_release_date, game.release_label),
     tag: gameTags(game),
     status: status ? gameStatus(status, monitor) : null,
-    settled: Boolean(status),
     favourite: game.favourite ?? null,
     countdown: gameCountdown(game.igdb_id, game.name, game.cover_image_id, game.first_release_date),
     fields: [
@@ -207,7 +204,7 @@ export function gameItem(game: Game, to: string, monitor?: MonitoredGame | null)
   }
 }
 
-/** A row of the monitored list. Nothing fades there, every item on it is monitored. */
+/** A row of the monitored list. */
 export function monitoredGameItem(entry: MonitoredGame, to: string): Item {
   return {
     key: `game:${entry.id}`,
@@ -313,7 +310,6 @@ export function seriesItem(series: Series, to: string, monitor?: MonitoredComic 
       : series.inLibrary
         ? { state: 'found', detail: ['In the Suwayomi library'] }
         : null,
-    settled: series.inLibrary || Boolean(monitor),
     countdown: null,
     fields: [],
   }
@@ -352,7 +348,6 @@ export function comicItem(
     tag: comicTag(comic),
     tagTip: comic.publisher || null,
     status: monitor ? comicStatus(monitor) : null,
-    settled: Boolean(monitor),
     countdown: {
       category: 'comics',
       target: `comic=${comic.id}`,
@@ -455,7 +450,6 @@ export function screenItem(
           ),
         }
       : null,
-    settled: lead !== undefined,
     favourite: title.favourite ?? null,
     countdown: {
       category: 'screens',
@@ -638,7 +632,6 @@ export function bookItem(book: Book, to: string, reminders: BookReminder[] = [])
           detail: [`Reminder ${lead.status === 'sent' ? 'sent' : 'set'}`],
         }
       : null,
-    settled: lead !== undefined,
     favourite: book.favourite ?? null,
     countdown: {
       category: 'books',

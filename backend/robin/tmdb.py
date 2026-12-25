@@ -594,6 +594,16 @@ async def title(settings: db.Settings, kind: Kind, tmdb_id: int) -> dict[str, An
         "cast": [_ref(c) for c in credits.get("cast", [])[:8]],
         "companies": companies,
         "seasons": raw.get("number_of_seasons"),
+        # A show's seasons, newest first, specials left out.
+        "season_list": [
+            {
+                "number": s["season_number"],
+                "episodes": s.get("episode_count") or 0,
+                "date": s.get("air_date") or None,
+            }
+            for s in reversed(raw.get("seasons") or [])
+            if s.get("season_number")
+        ],
         # A film's kept release types with a date in the region from today, each one a reminder.
         "releases": releases,
         # A film's kept release types it can be monitored for, dated or still awaited.

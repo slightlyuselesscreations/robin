@@ -1,4 +1,5 @@
 import {
+  ChevronLeft,
   CircleAlert,
   CircleCheck,
   CircleDashed,
@@ -14,14 +15,17 @@ import {
   TriangleAlert,
 } from 'lucide-react'
 
-import { Children, Fragment, createContext, useContext, useRef, useState } from 'react'
+import { createContext, useContext, useRef, useState } from 'react'
+import { Link, useLocation } from 'react-router-dom'
 
+import { Logo } from '@/components/Logo'
 import { Mark } from '@/components/Mark'
+import { SearchBar } from '@/components/SearchBar'
 import { Alert, AlertTitle } from '@/components/ui/alert'
+import { Button } from '@/components/ui/button'
 import { Card, CardHeader, CardTitle } from '@/components/ui/card'
 import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { FieldDescription, FieldLabel, Field as UiField } from '@/components/ui/field'
-import { Separator } from '@/components/ui/separator'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -39,75 +43,105 @@ import {
 import { Spinner } from '@/components/ui/spinner'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { useIsMobile } from '@/hooks/use-mobile'
 import { STATE_LABEL, type ServiceHealth, type State, type View, clockTime } from '@/lib/api'
 import { type Controls, type PageControls } from '@/lib/controls'
 import type { Status } from '@/lib/items'
-import { cn, controlClass } from '@/lib/utils'
+import { cn } from '@/lib/utils'
 
-/**
- * The page template every route uses: a header with the title on the left and the controls on
- * the right, then sections.
- */
+/** The page every route uses: a `PageHeader`, then its panels, evenly apart. */
 export function Page({ children }: { children: React.ReactNode }) {
-  return <div className="px-4 py-6 sm:px-6">{children}</div>
+  return (
+    <div className="flex flex-col gap-4 px-4 pb-6 md:gap-5 md:px-6 md:pt-5 md:pb-10">
+      {children}
+    </div>
+  )
 }
 
-/** The icon and the title, nothing above or beside it. */
+/** The pages a phone's tabs open. Any other is under More, and goes back to it. */
+const TABBED = ['/', '/monitored', '/search', '/favourites', '/more']
+
+/** Inside a page's toolbar, where a phone draws a `Segmented` as chips on a line that scrolls. */
+const InToolbar = createContext(false)
+
+/**
+ * The icon and the title on one line with the search bar, then the page's toolbar: `children`,
+ * its type and order, on the left and `options` on the right. A phone puts `options` beside the
+ * title, and leaves searching to its own tab.
+ */
 export function PageHeader({
   title,
   icon: Icon,
+  options,
   children,
 }: {
   title: string
   /** The same icon the page has in the menu. */
   icon: LucideIcon
-  /**
-   * What stays in the header, laid out on the right: navigation and actions, then the page's
-   * `Options` last. Each child is one group and a separator falls between groups. Controls
-   * that belong together sit in one `ControlGroup`.
-   */
+  /** The page's `Options`, or the one action it has. */
+  options?: React.ReactNode
   children?: React.ReactNode
 }) {
-  const groups = Children.toArray(children)
+  const phone = useIsMobile()
+  const { pathname } = useLocation()
+  if (phone)
+    return (
+      <>
+        <header className="-mr-2 flex min-h-15 items-center gap-2.5 pt-2">
+          {TABBED.includes(pathname) ? (
+            <Logo className="size-8 shrink-0" />
+          ) : (
+            <Button variant="ghost" size="icon" asChild className="-ml-3 text-ink-dim">
+              <Link to="/more" aria-label="Back to More">
+                <ChevronLeft className="size-5" />
+              </Link>
+            </Button>
+          )}
+          <h1 className="min-w-0 flex-1 text-xl font-semibold tracking-tight text-ink">
+            <Clip>{title}</Clip>
+          </h1>
+          {options}
+        </header>
+        {children ? (
+          <InToolbar.Provider value>
+            <div className="-mx-4 flex gap-2 overflow-x-auto px-4 [scrollbar-width:none]">
+              {children}
+            </div>
+          </InToolbar.Provider>
+        ) : null}
+      </>
+    )
   return (
-    <header className="mb-6 flex flex-wrap items-center gap-x-4 gap-y-3">
-      <h1 className="flex min-w-0 grow items-center gap-2.5 text-xl font-semibold tracking-tight text-ink">
-        <Icon className="size-5 shrink-0 text-ink-faint" />
-        <Clip>{title}</Clip>
-      </h1>
-      {groups.length ? (
-        <div className="ml-auto flex items-center gap-2">
-          {groups.map((group, i) => (
-            <Fragment key={i}>
-              {i ? (
-                <Separator
-                  orientation="vertical"
-                  className="mx-1 data-[orientation=vertical]:h-5"
-                />
-              ) : null}
-              {group}
-            </Fragment>
-          ))}
+    <>
+      <header className="flex items-center gap-4">
+        <h1 className="flex min-w-0 flex-1 items-center gap-2.5 text-xl font-semibold tracking-tight text-ink">
+          <Icon className="size-5 shrink-0 text-ink-dim" />
+          <Clip>{title}</Clip>
+        </h1>
+        <SearchBar />
+      </header>
+      {children || options ? (
+        <div className="flex flex-wrap items-center gap-2.5">
+          {children}
+          {options ? <div className="ml-auto">{options}</div> : null}
         </div>
       ) : null}
-    </header>
+    </>
   )
-}
-
-/** Header controls that make one group, with no separator between them. */
-export function ControlGroup({ children }: { children: React.ReactNode }) {
-  return <div className="flex items-center gap-2">{children}</div>
 }
 
 /** Inside `Options`, where a `Segmented` is drawn as the menu's radio items. */
 const InOptions = createContext(false)
 
+/** `Options` and its submenus fill the foot of a phone, placed by index.css. */
+const SHEET =
+  'sheet-menu max-md:w-screen max-md:max-w-none max-md:rounded-b-none max-md:rounded-t-2xl max-md:px-2.5 max-md:pt-3 max-md:pb-7 max-md:shadow-[0_0_0_100vmax_rgb(0_0_0/0.55)] max-md:[&_[role^=menuitem]]:min-h-12'
+
 /**
- * A page's display mode, then its filters, behind one button that is the last thing in its
- * header, so the header keeps to one line on any screen. They drop below it in a menu, each
- * under its name, as the search bar's category picker does. The button carries the accent while
- * a control in it differs from the page's default. Reset and Save as default cover every
- * control on the page, the type and order in the header too. Each child is one `Control`.
+ * A page's display mode, then its filters, behind one button at the end of its toolbar. They
+ * drop below it in a menu, each under its name. The button carries the accent while a control in
+ * it differs from the page's default. Reset and Save as default cover every control on the page,
+ * the type and order in the toolbar too. Each child is one `Control`.
  */
 export function Options({
   controls,
@@ -115,20 +149,26 @@ export function Options({
   children,
 }: {
   controls: PageControls<Controls>
-  /** The controls set in the header beside it, Type and Order, which light their own button. */
+  /** The controls set in the toolbar beside it, Type and Order, which light their own button. */
   header?: string[]
   children: React.ReactNode
 }) {
+  const phone = useIsMobile()
   const lit = controls.differs(Object.keys(controls.values).filter((k) => !header.includes(k)))
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <button type="button" aria-label="Options" className={controlClass(lit)}>
-          <SlidersHorizontal className="size-3.5" />
-          <span className="hidden sm:inline">Options</span>
-        </button>
+        <Button
+          variant={phone ? 'ghost' : 'outline'}
+          size={phone ? 'icon' : 'default'}
+          aria-label="Options"
+          className={cn(lit && 'border-accent text-accent')}
+        >
+          <SlidersHorizontal />
+          {phone ? null : 'Options'}
+        </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-56">
+      <DropdownMenuContent align="end" className={cn('w-56', SHEET)}>
         <InOptions.Provider value>{children}</InOptions.Provider>
         <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={controls.reset} disabled={!controls.changed}>
@@ -170,8 +210,8 @@ export function Group({
 }) {
   return (
     <section>
-      <div className="mb-4 flex items-center gap-2.5">
-        <Icon className="size-4 text-ink-faint" />
+      <div className="mb-3.5 flex items-center gap-2.5">
+        <Icon className="size-4 text-ink-dim" />
         <h2 className="text-lg font-semibold tracking-tight text-ink">{title}</h2>
         {count !== undefined ? (
           <span className="text-sm font-medium text-accent">{count}</span>
@@ -205,17 +245,17 @@ export function Section({
   children: React.ReactNode
 }) {
   return (
-    <Card className="gap-0 bg-surface py-0">
-      <CardHeader className="flex items-center gap-2.5 border-b border-line bg-raised/40 px-4 py-2.5 [.border-b]:pb-2.5">
-        {Icon ? <Icon className="size-3.5 shrink-0 text-accent" /> : null}
-        <CardTitle className="text-xs font-semibold tracking-wider text-ink-dim uppercase">
+    <Card className="gap-0 overflow-hidden bg-surface py-0">
+      <CardHeader className="flex min-h-[2.625rem] items-center gap-2.5 border-b border-line bg-raised/55 px-4 py-1.5 max-md:min-h-[2.875rem] [.border-b]:pb-1.5">
+        {Icon ? <Icon className="size-[0.9375rem] shrink-0 text-accent" /> : null}
+        <CardTitle className="shrink-0 text-xs font-semibold tracking-wider text-ink-dim uppercase">
           <h3>{title}</h3>
         </CardTitle>
         {count !== undefined ? (
           <span className="text-xs font-medium text-accent">{count}</span>
         ) : null}
         {note ? (
-          <span className="ml-auto min-w-0 text-2xs text-ink-faint">
+          <span className="ml-auto min-w-0 text-xs text-ink-dim">
             <Clip>{note}</Clip>
           </span>
         ) : null}
@@ -261,7 +301,7 @@ export function PanelEmpty({
   children: React.ReactNode
 }) {
   return (
-    <PanelBody className={cn('flex items-center gap-3 text-xs text-ink-faint', className)}>
+    <PanelBody className={cn('flex items-center gap-3 text-sm text-ink-dim', className)}>
       <Mark mono className="size-6 shrink-0 opacity-60" />
       {children}
     </PanelBody>
@@ -278,7 +318,7 @@ export function Sections({
   children: React.ReactNode
 }) {
   return (
-    <div className={cn('space-y-6 transition-opacity', dimmed && 'opacity-50')}>{children}</div>
+    <div className={cn('space-y-5 transition-opacity', dimmed && 'opacity-50')}>{children}</div>
   )
 }
 
@@ -304,7 +344,7 @@ export function Notice({
         <EmptyMedia variant="icon" className="size-12 bg-raised text-ink-faint">
           <Mark mono motion="blink" className="size-7!" />
         </EmptyMedia>
-        <EmptyTitle className="text-sm font-medium text-ink-dim">{children}</EmptyTitle>
+        <EmptyTitle className="text-base font-medium text-ink-dim">{children}</EmptyTitle>
       </EmptyHeader>
     </Empty>
   )
@@ -320,7 +360,7 @@ export type Option<T extends string> = {
 /**
  * One choice out of a few: a display mode, a filter. A Radix toggle group, so arrow keys move
  * between the options. Clicking the active option again would clear it, which is ignored.
- * Inside `Options` it is the menu's radio items instead.
+ * Inside `Options` it is the menu's radio items instead, and in a phone's toolbar chips.
  */
 export function Segmented<T extends string>({
   label,
@@ -333,6 +373,8 @@ export function Segmented<T extends string>({
   value: T
   onChange: (value: T) => void
 }) {
+  const phone = useIsMobile()
+  const chips = useContext(InToolbar) && phone
   if (useContext(InOptions)) {
     return (
       <DropdownMenuRadioGroup
@@ -355,8 +397,12 @@ export function Segmented<T extends string>({
   return (
     <ToggleGroup
       type="single"
-      spacing={1}
-      className="flex-wrap"
+      spacing={chips ? 2 : 0.5}
+      className={cn(
+        chips
+          ? 'shrink-0'
+          : 'max-w-full flex-wrap rounded-md border border-line bg-surface p-[3px]',
+      )}
       aria-label={label}
       value={value}
       onValueChange={(next) => (next ? onChange(next as T) : undefined)}
@@ -365,12 +411,17 @@ export function Segmented<T extends string>({
         <ToggleGroupItem
           key={option.value}
           value={option.value}
-          className={controlClass(value === option.value)}
+          className={cn(
+            'text-ink-dim hover:bg-transparent hover:text-ink data-[state=on]:text-ink',
+            chips
+              ? 'h-11 rounded-full border border-line-strong bg-surface px-4 text-base data-[state=on]:border-accent data-[state=on]:bg-accent/20'
+              : 'h-[1.875rem] gap-1.5 rounded-sm px-2.5 text-sm font-normal data-[state=on]:bg-accent-bg data-[state=on]:font-medium max-md:h-11',
+          )}
         >
-          {option.icon ? <option.icon className="size-3.5" /> : null}
+          {option.icon && !chips ? <option.icon className="size-3.5" /> : null}
           <span>{option.label}</span>
           {option.count !== undefined ? (
-            <span className="text-ink-faint">{option.count}</span>
+            <span className={chips ? undefined : 'font-medium text-accent'}>{option.count}</span>
           ) : null}
         </ToggleGroupItem>
       ))}
@@ -520,17 +571,17 @@ export function Field({
   return (
     <UiField className="gap-1.5">
       <div className="flex min-h-6 items-center justify-between gap-3">
-        <FieldLabel htmlFor={id} className="text-xs font-normal text-ink-dim">
+        <FieldLabel htmlFor={id} className="text-sm font-medium text-ink">
           {label}
         </FieldLabel>
+        {hint ? (
+          <FieldDescription className="min-w-0 text-xs text-ink-dim">
+            <Clip>{hint}</Clip>
+          </FieldDescription>
+        ) : null}
         {action}
       </div>
       {children}
-      {hint ? (
-        <FieldDescription className="text-2xs text-ink-faint">
-          <Clip>{hint}</Clip>
-        </FieldDescription>
-      ) : null}
     </UiField>
   )
 }
@@ -542,24 +593,26 @@ export function Field({
 export function HealthWord({ health }: { health: ServiceHealth }) {
   if (health.state === 'unset') {
     return (
-      <span className="flex min-w-0 items-center gap-1.5 text-xs text-ink-faint">
-        <CircleDashed className="size-3.5 shrink-0" />
+      <span className="flex min-w-0 items-start gap-1.5 text-sm text-ink-dim">
+        <CircleDashed className="mt-[3px] size-3.5 shrink-0" />
         <span className="shrink-0">Not set up</span>
-        {health.error ? <Clip className="text-ink-dim">{health.error}</Clip> : null}
+        {health.error ? (
+          <span className="min-w-0 break-words text-ink-dim">{health.error}</span>
+        ) : null}
       </span>
     )
   }
   const healthy = health.state === 'healthy'
   return (
-    <span className="flex min-w-0 items-center gap-1.5 text-xs">
-      <StateIcon state={healthy ? 'found' : 'error'} />
+    <span className="flex min-w-0 items-start gap-1.5 text-sm">
+      <StateIcon state={healthy ? 'found' : 'error'} className="mt-[3px]" />
       <span className={cn('shrink-0 font-medium', healthy ? 'text-good' : 'text-bad')}>
         {healthy ? 'Healthy' : 'Faulty'}
       </span>
       {health.error ? (
-        <Clip className="text-ink-dim">
+        <span className="min-w-0 break-words text-ink-dim">
           {health.until ? `${health.error}, paused until ${clockTime(health.until)}` : health.error}
-        </Clip>
+        </span>
       ) : null}
     </span>
   )
@@ -598,7 +651,7 @@ export function FilterSelect({
       <DropdownMenuSubTrigger>
         <span className="min-w-0 truncate">{picked?.label ?? all}</span>
       </DropdownMenuSubTrigger>
-      <DropdownMenuSubContent className="max-h-80 w-56 overflow-y-auto">
+      <DropdownMenuSubContent className={cn('max-h-80 w-56 overflow-y-auto', SHEET)}>
         <DropdownMenuRadioGroup
           value={picked?.value ?? ALL}
           onValueChange={(next) => onChange(next === ALL ? '' : next)}

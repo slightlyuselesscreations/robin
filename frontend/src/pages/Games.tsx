@@ -124,7 +124,33 @@ export function Games() {
 
   return (
     <Page>
-      <PageHeader title="Games" icon={Gamepad2}>
+      <PageHeader
+        title="Games"
+        icon={Gamepad2}
+        options={
+          <Options controls={controls} header={HEADER_CONTROLS}>
+            <ViewSwitch value={view} onChange={(next) => set({ view: next })} />
+            {platformOptions.length > 1 ? (
+              <Control label="Platform">
+                <FilterSelect
+                  value={filters.platform}
+                  all="All platforms"
+                  options={platformOptions}
+                  onChange={(platform) => set({ platform })}
+                />
+              </Control>
+            ) : null}
+            <Control label="Genre">
+              <FilterSelect
+                value={filters.genre}
+                all="All genres"
+                options={genreOptions ?? []}
+                onChange={(genre) => set({ genre })}
+              />
+            </Control>
+          </Options>
+        }
+      >
         <Segmented
           label="Type"
           options={[...TYPES]}
@@ -137,27 +163,6 @@ export function Games() {
           value={order}
           onChange={(next) => set({ order: next })}
         />
-        <Options controls={controls} header={HEADER_CONTROLS}>
-          <ViewSwitch value={view} onChange={(next) => set({ view: next })} />
-          {platformOptions.length > 1 ? (
-            <Control label="Platform">
-              <FilterSelect
-                value={filters.platform}
-                all="All platforms"
-                options={platformOptions}
-                onChange={(platform) => set({ platform })}
-              />
-            </Control>
-          ) : null}
-          <Control label="Genre">
-            <FilterSelect
-              value={filters.genre}
-              all="All genres"
-              options={genreOptions ?? []}
-              onChange={(genre) => set({ genre })}
-            />
-          </Control>
-        </Options>
       </PageHeader>
 
       {games.isPending ? (

@@ -1,27 +1,21 @@
 import { useQuery } from '@tanstack/react-query'
 import { Clapperboard, Gamepad2, LibraryBig, Search as SearchIcon } from 'lucide-react'
-import { useSearchParams } from 'react-router-dom'
+import { useState } from 'react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 
 import { FavouriteSections } from '@/components/FavouriteDialog'
 import { BookMenu, GameMenu, ScreenMenu } from '@/components/ItemMenus'
 import { Items, Skeletons } from '@/components/MediaCard'
-import {
-  Group,
-  Notice,
-  Options,
-  Page,
-  PageHeader,
-  Section,
-  Sections,
-  ViewSwitch,
-} from '@/components/Page'
+import { Notice, Options, Page, PageHeader, Section, ViewSwitch } from '@/components/Page'
+import { Input } from '@/components/ui/input'
+import { useIsMobile } from '@/hooks/use-mobile'
 import { type Category, type FavouriteCategory, type View, api, errorText } from '@/lib/api'
 import { useLibrary } from '@/lib/arr'
-import { CATEGORY } from '@/lib/categories'
 import { asView, usePageControls } from '@/lib/controls'
 import { type SearchScope, SOURCE, useFavouriteSearch, useSearchScopes } from '@/lib/favourites'
 import { type Shape, bookItem, bookRemindersOf, gameItem, screenItem } from '@/lib/items'
 import { withParam } from '@/lib/params'
+import { cn } from '@/lib/utils'
 
 /**
  * One scope searched for `?q=`, the one `?type=` names, picked in the search bar: a category's
@@ -35,48 +29,114 @@ export function Search() {
   const view = asView(controls.values.view, 'cover')
   const Results = !scope ? null : scope.kind ? KindResults : RESULTS[scope.category]
 
+  const phone = useIsMobile()
+  const options = (
+    <Options controls={controls}>
+      <ViewSwitch value={view} onChange={(next) => controls.set({ view: next })} />
+    </Options>
+  )
+
   return (
     <Page>
-      <PageHeader icon={SearchIcon} title={term ? `Results for ${term}` : 'Search'}>
-        <Options controls={controls}>
-          <ViewSwitch value={view} onChange={(next) => controls.set({ view: next })} />
-        </Options>
-      </PageHeader>
+      <PageHeader
+        icon={SearchIcon}
+        title={term && !phone ? `Results for “${term}”` : 'Search'}
+        options={term ? options : null}
+      />
+      {phone ? <PhoneSearch key={term} term={term} scope={scope} /> : null}
 
       {!Results ? (
-        <Notice>Pick a category to search from in the search bar.</Notice>
+        phone ? null : (
+          <Notice>Pick a category to search from in the search bar.</Notice>
+        )
       ) : term ? (
         <>
           {/* Nothing matching renders nothing, so an empty list means nothing did. */}
-          <div className="peer space-y-12">
+          <div className="peer">
             <Results term={term} view={view} scope={scope!} />
           </div>
           <div className="hidden peer-empty:block">
             <Notice>Nothing matches that.</Notice>
           </div>
         </>
-      ) : (
+      ) : phone ? null : (
         <Notice>Type something to search for.</Notice>
       )}
     </Page>
   )
 }
 
+const CHIPS = '-mx-4 flex gap-2 overflow-x-auto px-4 [scrollbar-width:none]'
+
+/** The phone's search: its field, then the categories, then what of the picked one to look in. */
+function PhoneSearch({ term, scope }: { term: string; scope: SearchScope | undefined }) {
+  const navigate = useNavigate()
+  const scopes = useSearchScopes()
+  const [typed, setTyped] = useState(term)
+  const go = (q: string, type: string) =>
+    navigate(`/search?${new URLSearchParams({ q, type })}`, { replace: true })
+  if (!scopes.length) return <Notice>Nothing to search yet. Set a category up first.</Notice>
+  const picked = scope ?? scopes[0]
+  const chip = (s: SearchScope, label: string, on: boolean) => (
+    <button
+      key={s.value}
+      type="button"
+      aria-pressed={on}
+      onClick={() => go(typed.trim(), s.value)}
+      className={cn(
+        'h-11 shrink-0 rounded-full border px-4 font-medium',
+        on ? 'border-accent bg-accent/20 text-ink' : 'border-line-strong bg-surface text-ink-dim',
+      )}
+    >
+      {label}
+    </button>
+  )
+  return (
+    <>
+      <form
+        role="search"
+        className="relative"
+        onSubmit={(event) => {
+          event.preventDefault()
+          if (typed.trim()) go(typed.trim(), picked.value)
+        }}
+      >
+        <SearchIcon className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-ink-dim" />
+        <Input
+          type="search"
+          enterKeyHint="search"
+          aria-label={`Search ${picked.label}`}
+          placeholder={`Search ${picked.label}`}
+          value={typed}
+          onChange={(event) => setTyped(event.target.value)}
+          className="border-line-strong bg-surface pl-10 max-md:h-12"
+        />
+      </form>
+      <div className={CHIPS}>
+        {scopes.filter((s) => !s.kind).map((s) => chip(s, s.label, s.category === picked.category))}
+      </div>
+      <div className={CHIPS}>
+        {scopes
+          .filter((s) => s.category === picked.category)
+          .map((s) => chip(s, s.kind ? s.label : 'Titles', s.value === picked.value))}
+      </div>
+    </>
+  )
+}
+
 type ResultsProps = { term: string; view: View; scope: SearchScope }
 
 /**
- * One category's results under its own heading. Skeletons while the titles load, left out
+ * One category's results. Skeletons while the titles load, left out
  * once nothing matched, a notice when its source could not be asked.
  */
 function CategoryGroup({
-  category,
   shape,
   count,
   pending,
   error,
   children,
 }: {
-  category: Category
   shape: Shape
   count: number
   pending: boolean
@@ -85,15 +145,15 @@ function CategoryGroup({
 }) {
   if (!pending && !error && count === 0) return null
   return (
-    <Group title={CATEGORY[category].label} icon={CATEGORY[category].icon} count={count}>
+    <>
       {pending ? (
         <Skeletons shape={shape} count={6} />
       ) : error ? (
         <Notice tone="bad">{error}</Notice>
       ) : (
-        <Sections>{children}</Sections>
+        children
       )}
-    </Group>
+    </>
   )
 }
 
@@ -119,7 +179,6 @@ function GameResults({ term, view }: ResultsProps) {
   }))
   return (
     <CategoryGroup
-      category="games"
       shape="poster"
       count={items.length}
       pending={results.isPending}
@@ -140,7 +199,6 @@ function ComicResults({ term, view }: ResultsProps) {
   const series = (found.data ?? []).filter((e) => e.kind === 'series')
   return (
     <CategoryGroup
-      category="comics"
       shape="cover"
       count={series.length}
       pending={found.isPending}
@@ -184,7 +242,6 @@ function ScreenResults({ term, view }: ResultsProps) {
   }))
   return (
     <CategoryGroup
-      category="screens"
       shape="cover"
       count={items.length}
       pending={results.isPending}
@@ -213,7 +270,6 @@ function BookResults({ term, view }: ResultsProps) {
   }))
   return (
     <CategoryGroup
-      category="books"
       shape="cover"
       count={items.length}
       pending={results.isPending}
@@ -237,7 +293,6 @@ function KindResults({ term, view, scope }: ResultsProps) {
   )
   return (
     <CategoryGroup
-      category={category}
       shape="cover"
       count={entities.length}
       pending={found.isPending}

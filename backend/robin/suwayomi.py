@@ -35,7 +35,7 @@ mutation($source: LongString!, $query: String) {
 CHAPTERS = """
 mutation($id: Int!) {
   fetchMangaAndChapters(input: {id: $id, fetchManga: true, fetchChapters: true}) {
-    chapters { id }
+    chapters { id name sourceOrder isDownloaded }
   }
 }"""
 
@@ -234,15 +234,26 @@ async def latest(settings: db.Settings) -> list[dict[str, Any]]:
 
 async def issue_count(settings: db.Settings, manga_id: int) -> int:
     """How many issues the source has for a series, read from it now."""
-    chapters = await gql(settings, CHAPTERS, {"id": manga_id})
-    return len((chapters.get("fetchMangaAndChapters") or {}).get("chapters") or [])
+    return len(await _chapters(settings, manga_id))
+
+
+async def _chapters(settings: db.Settings, manga_id: int) -> list[dict[str, Any]]:
+    """What the source has of a series, read from it now."""
+    data = await gql(settings, CHAPTERS, {"id": manga_id})
+    return list((data.get("fetchMangaAndChapters") or {}).get("chapters") or [])
 
 
 async def series(settings: db.Settings, manga_id: int) -> dict[str, Any]:
-    """One series, with `issues`, how many the source has to download now."""
+    """One series, with `issues`, how many the source has, and `chapters`, each of them newest
+    first and whether Suwayomi has it."""
     data = await gql(settings, SERIES, {"id": manga_id})
     found = _series(settings, data["fetchManga"]["manga"])
-    found["issues"] = await issue_count(settings, manga_id)
+    chapters = await _chapters(settings, manga_id)
+    found["issues"] = len(chapters)
+    found["chapters"] = [
+        {"id": c["id"], "name": c.get("name") or "", "downloaded": bool(c.get("isDownloaded"))}
+        for c in sorted(chapters, key=lambda c: -(c.get("sourceOrder") or 0))
+    ]
     return found
 
 
@@ -251,8 +262,7 @@ async def download_all(settings: db.Settings, manga_id: int) -> int:
 
     Everything Robin adds to the library goes through here, so its chapters start at once.
     """
-    data = await gql(settings, CHAPTERS, {"id": manga_id})
-    ids = [c["id"] for c in (data.get("fetchMangaAndChapters") or {}).get("chapters") or []]
+    ids = [c["id"] for c in await _chapters(settings, manga_id)]
     if ids:
         await gql(settings, DOWNLOAD, {"ids": ids})
     return len(ids)

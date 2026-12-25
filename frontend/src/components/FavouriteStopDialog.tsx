@@ -1,12 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { StarOff, Trash2 } from 'lucide-react'
+import { EyeOff, Star, StarOff, Trash2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 
+import { DeleteFiles } from '@/components/ArrRemoveDialog'
 import { Button } from '@/components/ui/button'
-import { Checkbox } from '@/components/ui/checkbox'
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { Label } from '@/components/ui/label'
+import { Dialog, DialogBar, DialogBody, DialogContent, DialogFooter } from '@/components/ui/dialog'
 import { Spinner } from '@/components/ui/spinner'
 import { LIBRARY_NAME, api, errorText } from '@/lib/api'
 import { STOP_FAVOURITE, type StopAsk } from '@/lib/favourites'
@@ -66,43 +65,51 @@ export function FavouriteStopDialog() {
       open={ask !== null}
       onOpenChange={(open) => (open || remove.isPending ? null : setAsk(null))}
     >
-      <DialogContent className="border-line bg-surface sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>Remove {ask?.name} from favourites?</DialogTitle>
-        </DialogHeader>
-        {reach.isPending ? (
-          <Spinner className="size-5 text-ink-dim" />
-        ) : titles.length ? (
-          <ul className="max-h-60 space-y-1 overflow-y-auto text-sm">
-            {titles.map((t) => (
-              <li key={`${t.category}-${t.key}`} className="flex justify-between gap-3">
-                <span className="truncate text-ink">{t.title}</span>
-                <span className="shrink-0 text-xs text-ink-faint">{t.places.join(', ')}</span>
-              </li>
-            ))}
-          </ul>
-        ) : null}
-        {unread.length ? (
-          <p className="text-xs text-bad">Could not read {unread.join(' and ')}</p>
-        ) : null}
-        {holdsFiles ? (
-          <Label className="flex items-center gap-2 text-sm text-ink-dim">
-            <Checkbox checked={deleteFiles} onCheckedChange={(on) => setDeleteFiles(on === true)} />
-            Delete files too
-          </Label>
-        ) : null}
-        <div className="flex justify-end gap-2">
-          <Button variant="ghost" onClick={() => setAsk(null)} disabled={remove.isPending}>
+      <DialogContent className="md:max-w-xl">
+        <DialogBar
+          icon={ask?.then ? EyeOff : Star}
+          title={ask?.then ? `Always hide ${ask.name}?` : `Remove ${ask?.name} from favourites?`}
+        />
+        <DialogBody className="space-y-4 text-sm">
+          <p className="text-ink">
+            {ask?.then
+              ? 'It is one of your favourites, and hiding it removes it from them.'
+              : `Robin stops following what ${ask?.name} does next.`}
+            {titles.length === 1
+              ? ' This title came from it.'
+              : titles.length
+                ? ` These ${titles.length} titles came from it.`
+                : ''}
+          </p>
+          {reach.isPending ? (
+            <Spinner className="size-5 text-ink-dim" />
+          ) : titles.length ? (
+            <ul className="divide-y divide-line rounded-card border border-line">
+              {titles.map((t) => (
+                <li
+                  key={`${t.category}-${t.key}`}
+                  className="flex min-h-11 items-center justify-between gap-3 px-4 py-2"
+                >
+                  <span className="min-w-0 font-medium text-ink">{t.title}</span>
+                  <span className="shrink-0 text-ink-dim">{t.places.join(', ')}</span>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          {unread.length ? <p className="text-bad">Could not read {unread.join(' and ')}</p> : null}
+          {holdsFiles ? <DeleteFiles checked={deleteFiles} onChange={setDeleteFiles} /> : null}
+        </DialogBody>
+        <DialogFooter>
+          <Button variant="outline" onClick={() => setAsk(null)} disabled={remove.isPending}>
             Cancel
           </Button>
           {titles.length ? (
             <Button
-              variant="ghost"
+              variant="outline"
               disabled={remove.isPending}
               onClick={() => ask && remove.mutate({ id: ask.id, everything: false })}
-              className="gap-2"
             >
-              <StarOff className="size-4" />
+              <StarOff />
               Favourite only
             </Button>
           ) : null}
@@ -110,12 +117,11 @@ export function FavouriteStopDialog() {
             variant="destructive"
             disabled={remove.isPending || reach.isPending}
             onClick={() => ask && remove.mutate({ id: ask.id, everything: titles.length > 0 })}
-            className="gap-2"
           >
-            {remove.isPending ? <Spinner className="size-4" /> : <Trash2 className="size-4" />}
+            {remove.isPending ? <Spinner /> : <Trash2 />}
             {titles.length ? 'Remove everything' : 'Remove'}
           </Button>
-        </div>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   )

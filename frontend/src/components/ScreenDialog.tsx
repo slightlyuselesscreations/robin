@@ -1,24 +1,26 @@
 import { useQuery } from '@tanstack/react-query'
-import { CirclePlus } from 'lucide-react'
+import { Check, Clapperboard, Clock, Eye, Film, Tv } from 'lucide-react'
 
-import { ReleaseTag } from '@/components/MediaCard'
 import {
-  Actions,
   CountdownButton,
   Fact,
   Facts,
   FavouriteFact,
-  Links,
-  MediaBanner,
+  MediaBar,
   MediaBody,
   MediaDialog,
   MediaFooter,
   MediaHead,
+  MediaSide,
+  MediaWait,
   MonitorButton,
   OutLink,
+  Part,
+  SideLine,
   Summary,
+  Until,
 } from '@/components/MediaDialog'
-import { Notice } from '@/components/Page'
+import { Clip } from '@/components/Page'
 import { Button } from '@/components/ui/button'
 import { DropdownMenuRadioGroup, DropdownMenuRadioItem } from '@/components/ui/dropdown-menu'
 import { Spinner } from '@/components/ui/spinner'
@@ -28,12 +30,13 @@ import {
   STATE_LABEL,
   type ScreenDetail,
   type ScreenKind,
+  LIBRARY_NAME,
   api,
-  errorText,
 } from '@/lib/api'
-import { useArrAdd } from '@/lib/arr'
-import { calendarDay, platformTag } from '@/lib/items'
+import { LIBRARY_CLASS, useArrAdd } from '@/lib/arr'
+import { calendarDay } from '@/lib/items'
 import { currentChoice, reminderChoices, typesFor, useReminders } from '@/lib/reminders'
+import { cn, countdown, daysTo, isoDay, localDay } from '@/lib/utils'
 
 /** One movie or show, opened from the Screens page by `?title=movie-123`. */
 export function ScreenDialog({
@@ -57,98 +60,171 @@ function Body({ kind, id }: { kind: ScreenKind; id: number }) {
     staleTime: 60 * 60_000,
   })
 
-  if (detail.isPending)
+  const icon = kind === 'movie' ? Clapperboard : Tv
+  if (!detail.data)
     return (
-      <div className="flex h-72 items-center justify-center">
-        <Spinner className="size-8 text-ink-dim" />
-      </div>
-    )
-  if (detail.isError)
-    return (
-      <div className="p-6">
-        <Notice tone="bad">{errorText(detail.error, 'TMDB is unreachable')}</Notice>
-      </div>
+      <MediaWait
+        icon={icon}
+        title={kind === 'movie' ? 'Film' : 'Show'}
+        source="TMDB"
+        query={detail}
+      />
     )
   return <Detail title={detail.data} />
 }
 
 function Detail({ title }: { title: ScreenDetail }) {
   const { library } = useArrAdd(title.kind, title.id)
+  const film = title.kind === 'movie'
   const next = title.next_episode
-  const when = next
-    ? `S${next.season} E${next.episode} on ${calendarDay(next.date)}`
-    : calendarDay(title.date)
+  // The release the cover is dated by comes first, any other after it with its own date.
+  const releases = title.releases.length
+    ? title.releases.map((r) => ({
+        type: r.type,
+        text: [r.platform?.name ?? r.tag, r.date !== title.date && calendarDay(r.date)]
+          .filter(Boolean)
+          .join(', '),
+      }))
+    : title.release || title.platform
+      ? [{ type: 'theatrical', text: title.platform?.name ?? title.release }]
+      : []
   return (
     <>
-      <MediaBanner image={title.backdrop} />
-      <MediaBody>
+      <MediaBar icon={film ? Clapperboard : Tv} title={title.title} />
+      <MediaBody
+        side={
+          <MediaSide
+            art={title.poster}
+            artLarge={title.poster?.replace('/w342/', '/original/')}
+            shape="cover"
+            title={title.title}
+            links={
+              <>
+                {title.trailer ? <OutLink href={title.trailer}>Trailer</OutLink> : null}
+                <OutLink href={title.tmdb}>TMDB</OutLink>
+                {title.imdb ? <OutLink href={title.imdb}>IMDb</OutLink> : null}
+                {title.watch.link ? (
+                  <OutLink href={title.watch.link}>Where to watch</OutLink>
+                ) : null}
+                {title.homepage ? <OutLink href={title.homepage}>Website</OutLink> : null}
+              </>
+            }
+          >
+            <Until date={next?.date ?? title.date} />
+            {film ? (
+              releases.map((r) => (
+                <SideLine key={r.type} icon={r.type === 'digital' ? Tv : Clapperboard}>
+                  {r.text}
+                </SideLine>
+              ))
+            ) : (
+              <SideLine icon={Tv}>
+                {[
+                  next ? `Season ${next.season}, episode ${next.episode}` : null,
+                  title.platform?.name,
+                ]
+                  .filter(Boolean)
+                  .join(', ') || title.status}
+              </SideLine>
+            )}
+            {library ? (
+              <SideLine icon={Check} className={cn('font-medium', LIBRARY_CLASS[library])}>
+                In {LIBRARY_NAME[library]}
+              </SideLine>
+            ) : null}
+          </MediaSide>
+        }
+      >
         <MediaHead
-          art={title.poster}
-          artLarge={title.poster?.replace('/w342/', '/original/')}
-          shape="cover"
           title={title.title}
           library={library}
           meta={[
-            when,
-            title.platform ? (
-              <ReleaseTag
-                key="release"
-                platform={platformTag(title.platform, title.date, title.kind)}
-                className="inline-block align-bottom normal-case"
-              />
-            ) : (
-              title.release
-            ),
+            title.original_title !== title.title && title.original_title,
             title.certification,
-            title.runtime ? `${title.runtime} min` : null,
-            title.seasons ? `${title.seasons} season${title.seasons === 1 ? '' : 's'}` : null,
+            title.runtime && `${title.runtime} min`,
+            title.seasons && `${title.seasons} season${title.seasons === 1 ? '' : 's'}`,
             title.status,
           ]}
-        >
-          {title.original_title && title.original_title !== title.title ? (
-            <p className="text-xs text-ink-faint">{title.original_title}</p>
-          ) : null}
-          <Facts>
-            <Fact label="Genres" value={title.genres} />
-            <FavouriteFact
-              label={title.kind === 'movie' ? 'Director' : 'Created by'}
-              category="screens"
-              kind="person"
-              refs={title.makers}
-            />
-            <FavouriteFact label="Cast" category="screens" kind="person" refs={title.cast} />
-            <FavouriteFact
-              label={title.kind === 'movie' ? 'Studios' : 'Network'}
-              category="screens"
-              kind={title.kind === 'movie' ? 'studio' : 'network'}
-              refs={title.companies}
-            />
-            <Fact label="Stream" value={title.watch.stream} />
-            <Fact
-              label="Rent or buy"
-              value={[...new Set([...title.watch.rent, ...title.watch.buy])]}
-            />
-          </Facts>
-          <Links>
-            {title.trailer ? (
-              <OutLink href={title.trailer} accent>
-                Trailer
-              </OutLink>
-            ) : null}
-            <OutLink href={title.tmdb}>TMDB</OutLink>
-            {title.imdb ? <OutLink href={title.imdb}>IMDb</OutLink> : null}
-            {title.watch.link ? <OutLink href={title.watch.link}>Where to watch</OutLink> : null}
-            {title.homepage ? <OutLink href={title.homepage}>Website</OutLink> : null}
-          </Links>
-        </MediaHead>
-        {title.tagline ? (
-          <p className="shrink-0 text-sm text-ink-dim italic">{title.tagline}</p>
-        ) : null}
+          tagline={title.tagline}
+        />
         {title.overview ? <Summary>{title.overview}</Summary> : null}
-        <Remind title={title} />
+        {title.season_list.length ? <Seasons title={title} /> : null}
+        <Facts>
+          <Fact label="Genres" value={title.genres} />
+          <FavouriteFact
+            label={film ? 'Director' : 'Created by'}
+            category="screens"
+            kind="person"
+            refs={title.makers}
+          />
+          <FavouriteFact label="Cast" category="screens" kind="person" refs={title.cast} />
+          <FavouriteFact
+            label={film ? 'Studios' : 'Network'}
+            category="screens"
+            kind={film ? 'studio' : 'network'}
+            refs={title.companies}
+          />
+          <Fact label="Stream" value={title.watch.stream} />
+          <Fact label="Rent or buy" value={[...title.watch.rent, ...title.watch.buy]} />
+        </Facts>
       </MediaBody>
+      <Remind title={title} />
     </>
   )
+}
+
+/** A show's seasons, newest first: what is out, how much of it Sonarr has, when the next starts. */
+function Seasons({ title }: { title: ScreenDetail }) {
+  return (
+    <Part title="Seasons" count={title.season_list.length}>
+      <ul className="divide-y divide-line rounded-card border border-line text-sm">
+        {title.season_list.map(({ number, episodes, date, files }) => {
+          const coming = date !== null && date > isoDay(new Date())
+          const all = files != null && files >= episodes
+          return (
+            <li key={number} className="flex min-h-12 items-center gap-3 px-4 py-2">
+              <span className="w-20 shrink-0 font-medium text-ink">Season {number}</span>
+              <Clip className="flex-1 text-ink-dim">
+                {[
+                  episodes && `${episodes} episode${episodes === 1 ? '' : 's'}`,
+                  coming ? `premieres ${calendarDay(date)}` : date?.slice(0, 4),
+                ]
+                  .filter(Boolean)
+                  .join(', ')}
+              </Clip>
+              {coming ? (
+                <span className="flex shrink-0 items-center gap-1.5 font-medium text-accent">
+                  <Eye className="size-3.5" />
+                  {countdown(daysTo(localDay(date)))}
+                </span>
+              ) : files != null ? (
+                <span
+                  className={cn(
+                    'flex shrink-0 items-center gap-1.5',
+                    all ? 'text-good' : 'text-wait',
+                  )}
+                >
+                  {all ? <Check className="size-3.5" /> : <Clock className="size-3.5" />}
+                  {files} of {episodes}
+                </span>
+              ) : null}
+            </li>
+          )
+        })}
+      </ul>
+    </Part>
+  )
+}
+
+/** What a monitored title waits for, in words. */
+function waitsFor(title: ScreenDetail, waiting: Reminder[]): string {
+  if (title.kind === 'tv')
+    return title.next_episode?.episode === 1
+      ? `Waiting for season ${title.next_episode.season}`
+      : 'Waiting for the next season'
+  const words = { theatrical: 'cinema', digital: 'digital', '': '' }
+  const types = waiting.map((r) => words[r.release_type])
+  return `Waiting for the ${types.join(' and ')} release${types.length > 1 ? 's' : ''}`
 }
 
 /**
@@ -164,7 +240,6 @@ function Remind({ title }: { title: ScreenDetail }) {
   const offered = choices.filter((c) => !c.disabled)
   const current = currentChoice(mine)
   const fallback = offered.find((c) => c.value === 'both') ?? offered[0]
-  const tags = new Map(title.releases.map((r) => [r.type, r.platform ? r.platform.name : r.tag]))
   const waiting = mine.filter((r) => r.status === 'waiting')
   const shown: Reminder[] = waiting.length ? waiting : mine
   const busy = choose.isPending
@@ -179,64 +254,54 @@ function Remind({ title }: { title: ScreenDetail }) {
           ? {
               state: REMINDER_STATE[shown[0].status],
               origin: shown[0].origin,
-              text: [
-                STATE_LABEL[REMINDER_STATE[shown[0].status]],
-                ...shown.map((r) => (r.release_type ? (tags.get(r.release_type) ?? '') : '')),
-              ]
-                .filter(Boolean)
-                .join(' · '),
+              text: waiting.length
+                ? waitsFor(title, waiting)
+                : STATE_LABEL[REMINDER_STATE[shown[0].status]],
             }
           : null
       }
     >
-      <Actions>
-        {!ready ? null : set || title.monitorable ? (
-          <MonitorButton
-            monitored={set}
-            pending={busy}
-            onMonitor={monitor}
-            onStop={() => choose.mutate([])}
-            choices={
-              title.kind === 'movie' ? (
-                <DropdownMenuRadioGroup
-                  value={current ?? ''}
-                  onValueChange={(value) => choose.mutate(typesFor(choices, current, value))}
-                >
-                  {choices.map((choice) => (
-                    <DropdownMenuRadioItem
-                      key={choice.value}
-                      value={choice.value}
-                      disabled={choice.disabled}
-                    >
-                      {choice.label}
-                    </DropdownMenuRadioItem>
-                  ))}
-                </DropdownMenuRadioGroup>
-              ) : undefined
-            }
-          />
-        ) : null}
-        {arr.offered ? (
-          <Button
-            variant="ghost"
-            onClick={() => arr.add.mutate()}
-            disabled={arr.add.isPending}
-            className="gap-2 text-ink-dim hover:text-accent"
-          >
-            {arr.add.isPending ? <Spinner className="size-4" /> : <CirclePlus className="size-4" />}
-            {arr.label}
-          </Button>
-        ) : null}
-        <CountdownButton
-          target={{
-            category: 'screens',
-            target: `title=${title.kind}-${title.id}`,
-            title: title.title,
-            image: title.poster,
-            date: title.next_episode?.date ?? title.date,
-          }}
+      <CountdownButton
+        target={{
+          category: 'screens',
+          target: `title=${title.kind}-${title.id}`,
+          title: title.title,
+          image: title.poster,
+          date: title.next_episode?.date ?? title.date,
+        }}
+      />
+      {arr.offered ? (
+        <Button variant="outline" onClick={() => arr.add.mutate()} disabled={arr.add.isPending}>
+          {arr.add.isPending ? <Spinner /> : <Film />}
+          {arr.label}
+        </Button>
+      ) : null}
+      {!ready ? null : set || title.monitorable ? (
+        <MonitorButton
+          monitored={set}
+          pending={busy}
+          onMonitor={monitor}
+          onStop={() => choose.mutate([])}
+          choices={
+            title.kind === 'movie' ? (
+              <DropdownMenuRadioGroup
+                value={current ?? ''}
+                onValueChange={(value) => choose.mutate(typesFor(choices, current, value))}
+              >
+                {choices.map((choice) => (
+                  <DropdownMenuRadioItem
+                    key={choice.value}
+                    value={choice.value}
+                    disabled={choice.disabled}
+                  >
+                    {choice.label}
+                  </DropdownMenuRadioItem>
+                ))}
+              </DropdownMenuRadioGroup>
+            ) : undefined
+          }
         />
-      </Actions>
+      ) : null}
     </MediaFooter>
   )
 }

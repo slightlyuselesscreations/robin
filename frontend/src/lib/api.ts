@@ -69,6 +69,14 @@ export type Download = { state: string; progress: number; eta: number }
 export type Origin =
   { kind: 'favourite'; id: number | null; name: string | null } | { kind: Library | 'suwayomi' }
 
+export type NamedThing = {
+  id: number
+  name: string
+  identifier?: string
+  type?: string
+  enabled?: boolean
+}
+
 /** An item a notification was about, as Recently notified lists it. */
 export type SentNotice = {
   id: number
@@ -141,8 +149,6 @@ export type Settings = {
   prowlarr_indexer_ids: number[]
   /** Release groups outside the scene, grabbed without asking PreDB. */
   p2p_groups: string[]
-  /** Home panels in order. Empty means the default layout. */
-  home_layout: HomePanel[]
   /** What each page's controls start at, by page and then control. Missing takes the page's own. */
   page_defaults: Record<string, Record<string, string>>
   /** The robin Robin is coloured as. */
@@ -312,6 +318,8 @@ export type Series = {
   status?: string | null
   /** How many issues the source has to download, once the series is read in full. */
   issues?: number | null
+  /** Each of them, newest first, and whether Suwayomi has it, once the series is read in full. */
+  chapters?: { id: number; name: string; downloaded: boolean }[]
 }
 
 /** An issue as Metron lists it. */
@@ -539,24 +547,6 @@ type GameExtra = {
   rating_count?: number | null
   screenshots?: string[]
   trailer?: { name: string; url: string } | null
-}
-
-export type NamedThing = {
-  id: number
-  name: string
-  identifier?: string
-  type?: string
-  enabled?: boolean
-}
-/**
- * One Home panel as saved. `beside` puts it in the row of the panel before it, `size` is its
- * share of that row's width in percent. Either is null when the default applies.
- */
-export type HomePanel = {
-  id: string
-  hidden: boolean
-  beside?: boolean | null
-  size?: number | null
 }
 
 export type Check = { ok: boolean; detail: string }
@@ -814,6 +804,9 @@ export type ScreenDetail = ScreenTitle & {
   /** Studios of a film, networks of a show. */
   companies: Ref[]
   seasons: number | null
+  /** A show's seasons, newest first. `files` is how many episodes Sonarr has, null while it does
+   * not hold the show. */
+  season_list: { number: number; episodes: number; date: string | null; files?: number | null }[]
   /** A film's kept release types with a date in the region from today. */
   releases: { type: ReleaseType; tag: string; date: string; platform: Platform | null }[]
   /** A film's release types it can be monitored for, dated or still awaited in the region. */
@@ -1107,6 +1100,7 @@ export const api = {
     ),
   searchComics: (q: string) => request<Series[]>(`/api/comics/search?q=${encodeURIComponent(q)}`),
   series: (id: number) => request<Series>(`/api/comics/series/${id}`),
+  downloadSeries: (id: number) => post(`/api/comics/series/${id}/download`),
   addSeries: (id: number) =>
     request<Series>(`/api/comics/series/${id}/library`, { method: 'POST' }),
   clearFoundGames: () => request<void>('/api/monitored/clear-found', { method: 'POST' }),
@@ -1137,10 +1131,13 @@ export const api = {
   notifyServices: () => request<NotifyService[]>('/api/settings/notify-services'),
   prowlarrIndexers: () => request<NamedThing[]>('/api/prowlarr/indexers'),
   update: () => request<Update | null>('/api/update'),
-  searchIndexers: (igdbId: number) =>
-    request<{ term: string; releases: Release[] }>(`/api/prowlarr/search?igdb_id=${igdbId}`),
-  grab: (igdbId: number, guid: string) =>
-    post<void>('/api/prowlarr/grab', { igdb_id: igdbId, guid }),
+  /** Searches by the game's own name, or by `q`, which a grab from it has to repeat. */
+  searchIndexers: (igdbId: number, q: string) =>
+    request<{ term: string; releases: Release[] }>(
+      `/api/prowlarr/search?igdb_id=${igdbId}&q=${encodeURIComponent(q)}`,
+    ),
+  grab: (igdbId: number, guid: string, q: string) =>
+    post<void>('/api/prowlarr/grab', { igdb_id: igdbId, guid, q }),
   backups: () => request<Backup[]>('/api/backups'),
   backUp: () => post<Backup>('/api/backups'),
   deleteBackup: (name: string) =>

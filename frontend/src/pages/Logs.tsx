@@ -1,25 +1,31 @@
-import { ArrowDownToLine, ScrollText, TriangleAlert } from 'lucide-react'
+import { ArrowDownToLine, ScrollText } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 
-import {
-  Control,
-  ControlGroup,
-  Notice,
-  Options,
-  Page,
-  PageHeader,
-  Segmented,
-} from '@/components/Page'
+import { Notice, Page, PageHeader, Segmented } from '@/components/Page'
+import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
+import { useIsMobile } from '@/hooks/use-mobile'
 import { type LogLine, api, errorText } from '@/lib/api'
 import { usePageControls } from '@/lib/controls'
-import { cn, controlClass } from '@/lib/utils'
+import { cn } from '@/lib/utils'
 
 /** As many lines as the server keeps. */
 const KEEP = 5000
 const POLL = 2000
 /** How close to the bottom still counts as following. */
 const NEAR = 40
+
+const LEVELS = [
+  { value: 'all', label: 'Everything' },
+  { value: 'errors', label: 'Errors' },
+] as const
 
 const TONE: Record<string, string> = {
   critical: 'text-bad',
@@ -36,6 +42,7 @@ const sourceName = (source: string) =>
  * the last line held. Following keeps the bottom in view, and scrolling up stops it.
  */
 export function Logs() {
+  const phone = useIsMobile()
   const controls = usePageControls('logs', { level: 'all', source: 'all' })
   const [lines, setLines] = useState<LogLine[]>([])
   const [error, setError] = useState<unknown>(null)
@@ -83,40 +90,45 @@ export function Logs() {
 
   return (
     <Page>
-      <PageHeader title="Logs" icon={ScrollText}>
-        <ControlGroup>
-          <button
-            type="button"
+      <PageHeader
+        title="Logs"
+        icon={ScrollText}
+        options={
+          <Button
+            variant={phone ? 'ghost' : 'outline'}
+            size={phone ? 'icon' : 'default'}
+            aria-label="Follow"
             aria-pressed={follow}
             onClick={() => setFollow(!follow)}
-            className={controlClass(follow)}
+            className={cn(follow && 'border-accent text-accent')}
           >
-            <ArrowDownToLine className="size-3.5" />
-            <span className="hidden sm:inline">Follow</span>
-          </button>
-          <button
-            type="button"
-            aria-pressed={level !== 'all'}
-            onClick={() => controls.set({ level: level === 'all' ? 'errors' : 'all' })}
-            className={controlClass(level !== 'all')}
+            <ArrowDownToLine />
+            {phone ? null : 'Follow'}
+          </Button>
+        }
+      >
+        <Segmented
+          label="Level"
+          options={[...LEVELS]}
+          value={level === 'errors' ? 'errors' : 'all'}
+          onChange={(next) => controls.set({ level: next })}
+        />
+        <Select value={source} onValueChange={(next) => controls.set({ source: next })}>
+          <SelectTrigger
+            aria-label="Source"
+            className="shrink-0 border-line-strong bg-raised font-medium text-ink max-md:rounded-full max-md:bg-surface max-md:text-base"
           >
-            <TriangleAlert className="size-3.5" />
-            <span className="hidden sm:inline">Errors</span>
-          </button>
-        </ControlGroup>
-        <Options controls={controls}>
-          <Control label="Source">
-            <Segmented
-              label="Source"
-              value={source}
-              onChange={(next) => controls.set({ source: next })}
-              options={[
-                { value: 'all', label: 'All' },
-                ...sources.map((s) => ({ value: s, label: s })),
-              ]}
-            />
-          </Control>
-        </Options>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent position="popper" align="start">
+            <SelectItem value="all">All sources</SelectItem>
+            {sources.map((s) => (
+              <SelectItem key={s} value={s}>
+                {s}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
       </PageHeader>
 
       {error && !lines.length ? (
@@ -126,25 +138,28 @@ export function Logs() {
           <div
             ref={box}
             onScroll={onScroll}
-            className="h-[calc(100dvh-12rem)] min-h-64 overflow-y-auto py-2 font-mono text-xs"
+            className="h-[calc(100dvh-10.25rem)] min-h-64 max-md:h-[calc(100dvh-14.5rem)] overflow-y-auto py-2 font-mono text-xs"
           >
             {shown.map((line) => (
               <div
                 key={line.id}
-                className="flex flex-wrap gap-x-3 px-4 py-0.5 hover:bg-raised/50 sm:flex-nowrap"
+                className={cn(
+                  'flex flex-wrap gap-x-3 px-4 py-0.5 hover:bg-raised/50 max-md:border-b max-md:border-line max-md:py-2 md:flex-nowrap',
+                  TONE[line.level] === 'text-bad' && 'bg-bad/12 hover:bg-bad/16',
+                )}
               >
-                <span className="shrink-0 text-ink-faint tabular-nums">
+                <span className="shrink-0 text-ink-dim tabular-nums">
                   {new Date(line.at).toLocaleTimeString()}
                 </span>
                 <span
-                  className={cn('w-14 shrink-0 uppercase', TONE[line.level] ?? 'text-ink-faint')}
+                  className={cn('shrink-0 capitalize md:w-16', TONE[line.level] ?? 'text-ink-dim')}
                 >
                   {line.level}
                 </span>
-                <span className="w-20 shrink-0 truncate text-ink-dim">
+                <span className="shrink-0 truncate text-ink-dim md:w-24">
                   {sourceName(line.source)}
                 </span>
-                <span className="min-w-0 basis-full break-words whitespace-pre-wrap text-ink sm:basis-auto">
+                <span className="min-w-0 basis-full break-words whitespace-pre-wrap text-ink md:basis-auto">
                   {line.message}
                 </span>
               </div>

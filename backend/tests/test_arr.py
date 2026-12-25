@@ -123,6 +123,21 @@ async def test_the_library_names_the_app_holding_each_title(
     assert await arr.library(db.get_settings()) == {"movie-550": "radarr", "tv-1399": "sonarr"}
 
 
+async def test_a_show_says_what_is_on_disk_by_season(monkeypatch: pytest.MonkeyPatch) -> None:
+    configure()
+    seasons = [
+        {"seasonNumber": 1, "statistics": {"episodeFileCount": 6}},
+        {"seasonNumber": 2},
+    ]
+    shows = [{"tmdbId": 1399, "id": 21, "seasons": seasons}]
+    stub_http(
+        monkeypatch,
+        lambda r: httpx.Response(200, json=shows if r.url.path.endswith("/series") else []),
+    )
+    assert await arr.episode_files(db.get_settings(), 1399) == {"1": 6}
+    assert await arr.episode_files(db.get_settings(), 7) == {}
+
+
 async def test_a_title_is_removed_from_the_app_holding_it(
     client: AsyncClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:

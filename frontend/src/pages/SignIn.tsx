@@ -34,7 +34,7 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
     )
   }
   if (wait.waiting || !me.data) {
-    return <Loading arriving={wait.arriving} onEnd={wait.onEnd} className="min-h-svh bg-base" />
+    return <Loading arriving={wait.arriving} onEnd={wait.onEnd} className="min-h-svh bg-ground" />
   }
   if (!me.data.signed_in) return <SignIn />
   if (me.data.one_time) return <Claim username={me.data.username} />
@@ -44,7 +44,7 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
 /** Signing in, the robin in flight over its welcome. A first visit says where the password is. */
 function Screen({ first = false, children }: { first?: boolean; children: React.ReactNode }) {
   return (
-    <div className="flex min-h-svh items-center justify-center bg-base px-4">
+    <div className="flex min-h-svh items-center justify-center bg-ground px-4">
       <div className="w-full max-w-sm space-y-6">
         <div className="flex flex-col items-center gap-2 text-center">
           <FlyingLogo />

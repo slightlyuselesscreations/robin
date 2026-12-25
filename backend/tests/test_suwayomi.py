@@ -236,7 +236,10 @@ async def test_the_comics_search_answers_with_covers_suwayomi_can_serve(
     added = (await client.post("/api/comics/series/1954/library")).json()
     assert added["inLibrary"] is True
     assert added["issues"] == 1
+    assert added["chapters"] == [{"id": 4100, "name": "", "downloaded": False}]
     assert suwayomi_stub["downloads"] == [[4100]], "adding from a search downloads too"
+    assert (await client.post("/api/comics/series/1954/download")).status_code == 204
+    assert suwayomi_stub["downloads"] == [[4100], [4100]]
 
     [recent] = (await client.get("/api/comics/latest")).json()
     assert recent["url"] == "https://suwayomi.test/manga/1954"

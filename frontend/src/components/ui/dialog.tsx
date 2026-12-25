@@ -1,7 +1,7 @@
 'use client'
 
 import * as React from 'react'
-import { XIcon } from 'lucide-react'
+import { ArrowLeft, XIcon } from 'lucide-react'
 import { Dialog as DialogPrimitive } from 'radix-ui'
 
 import { cn } from '@/lib/utils'
@@ -14,10 +14,6 @@ function DialogPortal({ ...props }: React.ComponentProps<typeof DialogPrimitive.
   return <DialogPrimitive.Portal data-slot="dialog-portal" {...props} />
 }
 
-function DialogClose({ ...props }: React.ComponentProps<typeof DialogPrimitive.Close>) {
-  return <DialogPrimitive.Close data-slot="dialog-close" {...props} />
-}
-
 function DialogOverlay({
   className,
   ...props
@@ -26,7 +22,7 @@ function DialogOverlay({
     <DialogPrimitive.Overlay
       data-slot="dialog-overlay"
       className={cn(
-        'fixed inset-0 z-50 bg-base/70 backdrop-blur-sm data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0',
+        'fixed inset-0 z-50 bg-ground/70 backdrop-blur-sm data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0',
         className,
       )}
       {...props}
@@ -34,80 +30,93 @@ function DialogOverlay({
   )
 }
 
+/**
+ * A window: a header bar with what it is and the X, a body that scrolls on its own, and a footer
+ * bar for the actions. It fills a phone. The bars are siblings of the body, `DialogBar`,
+ * `DialogBody` and `DialogFooter`, so each stays put while the body scrolls.
+ */
 function DialogContent({
   className,
   children,
-  showCloseButton = true,
   ...props
-}: React.ComponentProps<typeof DialogPrimitive.Content> & {
-  showCloseButton?: boolean
-}) {
+}: React.ComponentProps<typeof DialogPrimitive.Content>) {
   return (
     <DialogPortal data-slot="dialog-portal">
       <DialogOverlay />
       <DialogPrimitive.Content
         data-slot="dialog-content"
+        aria-describedby={undefined}
         className={cn(
-          'fixed top-[50%] left-[50%] z-50 grid w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] gap-4 rounded-lg border bg-background p-6 shadow-overlay duration-200 outline-none data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 sm:max-w-lg',
+          'fixed inset-0 z-50 flex flex-col overflow-hidden bg-surface duration-200 outline-none data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 md:inset-auto md:top-1/2 md:left-1/2 md:max-h-[92dvh] md:w-[calc(100%-4rem)] md:max-w-lg md:-translate-x-1/2 md:-translate-y-1/2 md:rounded-xl md:border md:border-line-strong md:shadow-overlay',
           className,
         )}
         {...props}
       >
         {children}
-        {showCloseButton && (
-          <DialogPrimitive.Close
-            data-slot="dialog-close"
-            className="absolute top-4 right-4 rounded-xs opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:ring-2 focus:ring-ring focus:ring-offset-2 focus:outline-hidden disabled:pointer-events-none data-[state=open]:bg-accent-bg data-[state=open]:text-muted-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4"
-          >
-            <XIcon />
-            <span className="sr-only">Close</span>
-          </DialogPrimitive.Close>
-        )}
       </DialogPrimitive.Content>
     </DialogPortal>
   )
 }
 
-function DialogHeader({ className, ...props }: React.ComponentProps<'div'>) {
+const BAR_BUTTON =
+  'grid size-8 shrink-0 place-items-center rounded-md text-ink-dim hover:text-ink max-md:size-11'
+
+/** The header bar. `onBack` returns to the window this one was opened from. */
+function DialogBar({
+  icon: Icon,
+  title,
+  onBack,
+}: {
+  icon: React.ComponentType<{ className?: string }>
+  title: React.ReactNode
+  onBack?: (() => void) | null
+}) {
+  return (
+    <div className="flex shrink-0 items-center gap-2.5 border-b border-line bg-raised py-1.5 pr-2 pl-4 max-md:pr-1">
+      {onBack ? (
+        <button
+          type="button"
+          aria-label="Back"
+          onClick={onBack}
+          className={cn(BAR_BUTTON, '-ml-2.5')}
+        >
+          <ArrowLeft className="size-4" />
+        </button>
+      ) : null}
+      <Icon className="size-4 shrink-0 text-accent" />
+      <DialogPrimitive.Title
+        data-slot="dialog-title"
+        className="min-w-0 flex-1 truncate text-xs font-semibold tracking-wider text-ink-dim uppercase"
+      >
+        {title}
+      </DialogPrimitive.Title>
+      <DialogPrimitive.Close aria-label="Close" className={BAR_BUTTON}>
+        <XIcon className="size-4" />
+      </DialogPrimitive.Close>
+    </div>
+  )
+}
+
+function DialogBody({ className, ...props }: React.ComponentProps<'div'>) {
   return (
     <div
-      data-slot="dialog-header"
-      className={cn('flex flex-col gap-2 text-center sm:text-left', className)}
+      className={cn('min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 md:p-6', className)}
       {...props}
     />
   )
 }
 
-function DialogTitle({ className, ...props }: React.ComponentProps<typeof DialogPrimitive.Title>) {
+/** The actions, right of what `children` start with. On a phone they share the width. */
+function DialogFooter({ className, ...props }: React.ComponentProps<'div'>) {
   return (
-    <DialogPrimitive.Title
-      data-slot="dialog-title"
-      className={cn('text-lg leading-none font-semibold', className)}
+    <div
+      className={cn(
+        'flex shrink-0 flex-wrap items-center justify-end gap-2.5 border-t border-line bg-raised px-4 py-3 max-md:[&_[data-slot=button-group]]:flex-1 max-md:[&_[data-slot=button]]:h-11 max-md:[&_[data-slot=button]:not([data-size=icon])]:flex-1',
+        className,
+      )}
       {...props}
     />
   )
 }
 
-function DialogDescription({
-  className,
-  ...props
-}: React.ComponentProps<typeof DialogPrimitive.Description>) {
-  return (
-    <DialogPrimitive.Description
-      data-slot="dialog-description"
-      className={cn('text-sm text-muted-foreground', className)}
-      {...props}
-    />
-  )
-}
-
-export {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogOverlay,
-  DialogPortal,
-  DialogTitle,
-}
+export { Dialog, DialogBar, DialogBody, DialogContent, DialogFooter }

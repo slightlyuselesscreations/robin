@@ -1,13 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="18 14 100 100" width="128" height="128">
-  <defs><clipPath id="body"><circle cx="64" cy="64" r="38"/></clipPath></defs>
-  <g clip-path="url(#body)">
-    <rect width="128" height="128" fill="#4A4246"/>
-    <path d="M24 56c10-6 24-4 30 8s2 30-10 36l-20 0z" fill="#3A3336"/>
-    <circle cx="83" cy="72" r="31" fill="#E8478A"/>
-    <circle cx="70" cy="114" r="22" fill="#F5B5CC"/>
-    <path d="M58 22h62v40c-12 2-24 2-34 0-10-2-20-10-28-20z" fill="#3A3336"/>
-  </g>
-  <path d="M100 53l10 3.5-10 3z" fill="#6A6164"/>
-  <circle cx="87" cy="51" r="4.5" fill="#0a0a0b"/>
-  <circle cx="88.5" cy="49.5" r="1.4" fill="#F3E9EC"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="21 27.57 200.85 200.85" width="128" height="128">
+  <path d="M48 36H114A88 88 0 0 1 175.13 60.7L216.85 100.99L189.8 105.77A116 116 0 0 0 94 220H48A22 22 0 0 1 26 198V58A22 22 0 0 1 48 36ZM140.5 84a9.5 9.5 0 1 0 19 0a9.5 9.5 0 1 0-19 0Z" fill="#86707A" fill-rule="evenodd"/>
+  <path d="M202 116.31V198A22 22 0 0 1 180 220H106A104 104 0 0 1 202 116.31Z" fill="#EF508A"/>
 </svg>

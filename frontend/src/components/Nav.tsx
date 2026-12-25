@@ -1,7 +1,10 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Eye, House, LogOut, type LucideIcon, ScrollText, Settings2, Star } from 'lucide-react'
+import { useEffect, useRef } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
 
+import { Mark, type MarkHandle } from '@/components/Mark'
+import { Wordmark } from '@/components/Page'
 import { SearchBar } from '@/components/SearchBar'
 import { UpdateNotice } from '@/components/UpdateNotice'
 import {
@@ -22,7 +25,7 @@ import {
 } from '@/components/ui/sidebar'
 import { type Settings, api, signedOut } from '@/lib/api'
 import { CATEGORIES, useSettings } from '@/lib/categories'
-import { logo, useTheme } from '@/lib/theme'
+import { useTheme } from '@/lib/theme'
 
 type Entry = {
   to: string
@@ -162,13 +165,35 @@ function SignOut() {
   )
 }
 
+/** The sidebar's robin. It chirps when a notification goes out, and turns when the theme changes. */
+function Logo() {
+  const { theme } = useTheme()
+  const mark = useRef<MarkHandle>(null)
+  const sent = useQuery({ queryKey: ['notices'], queryFn: api.notices, refetchInterval: 60_000 })
+  const newest = sent.data && Math.max(0, ...sent.data.map((notice) => notice.id))
+  const heard = useRef(newest)
+
+  useEffect(() => {
+    if (newest === undefined) return
+    if (heard.current !== undefined && newest > heard.current) mark.current?.play('chirp')
+    heard.current = newest
+  }, [newest])
+
+  return (
+    <Mark
+      ref={mark}
+      theme={theme}
+      className="size-12! shrink-0 group-data-[collapsible=icon]:size-8!"
+    />
+  )
+}
+
 /**
  * The app frame: the shadcn sidebar, collapsible to its icons on a wide screen and a sheet on
  * a phone, then the page with the search bar above it. Only the trigger in the header hides
  * it, there is no rail to drag. Whether it is collapsed is kept in a cookie by the provider.
  */
 export function Shell({ children }: { children: React.ReactNode }) {
-  const { theme } = useTheme()
   return (
     <SidebarProvider>
       <Sidebar collapsible="icon" className="shadow-raised">
@@ -177,15 +202,9 @@ export function Shell({ children }: { children: React.ReactNode }) {
             <SidebarMenuItem>
               <SidebarMenuButton asChild size="lg" tooltip="Robin" className="h-16">
                 <NavLink to="/">
-                  <img
-                    src={logo(theme)}
-                    alt=""
-                    className="size-12 shrink-0 group-data-[collapsible=icon]:size-8"
-                  />
+                  <Logo />
                   <span className="flex flex-col items-start gap-0.5">
-                    <span className="text-xl leading-none font-semibold tracking-tight text-ink">
-                      Robin
-                    </span>
+                    <Wordmark className="h-6 w-auto! text-ink" />
                     <span className="rounded-sm bg-accent/12 px-1.5 py-px text-2xs font-semibold tracking-wider text-accent">
                       CHIRP ♫
                     </span>

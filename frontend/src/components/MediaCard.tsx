@@ -3,7 +3,8 @@ import { useAddCountdown } from '@/lib/countdowns'
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 
-import { Clip, FlyingLogo, Robin, StatusGlyph, Tip } from '@/components/Page'
+import { Mark } from '@/components/Mark'
+import { Clip, FlyingLogo, StatusGlyph, Tip } from '@/components/Page'
 import {
   ContextMenu,
   ContextMenuContent,
@@ -65,7 +66,7 @@ export function Artwork({
         />
       ) : (
         <div className="flex h-full w-full items-center justify-center text-ink-faint">
-          <Robin className="w-1/2 max-w-24 opacity-50" />
+          <Mark mono className="w-1/2 max-w-24 opacity-50" />
         </div>
       )}
     </div>

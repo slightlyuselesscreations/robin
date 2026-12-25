@@ -4,6 +4,7 @@ import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { toast } from 'sonner'
 
 import { ArrRemoveDialog } from '@/components/ArrRemoveDialog'
+import { Loading } from '@/components/Loading'
 import { FavouriteStopDialog } from '@/components/FavouriteStopDialog'
 import { BookDialog } from '@/components/BookDialog'
 import { AnyComicDialog } from '@/components/ComicDialog'
@@ -15,7 +16,6 @@ import { Shell } from '@/components/Nav'
 import { Notice, Page } from '@/components/Page'
 import { ScreenDialog } from '@/components/ScreenDialog'
 import { Toaster } from '@/components/ui/sonner'
-import { Spinner } from '@/components/ui/spinner'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { ApiError, PAUSED, type Paused, type ScreenKind, api } from '@/lib/api'
 import { useShown } from '@/lib/categories'
@@ -169,7 +169,7 @@ export default function App() {
                   <Route
                     path="/"
                     element={
-                      <Suspense fallback={<Spinner className="m-10 size-8 text-ink-dim" />}>
+                      <Suspense fallback={<Loading />}>
                         <Home />
                       </Suspense>
                     }

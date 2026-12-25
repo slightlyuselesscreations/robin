@@ -144,54 +144,72 @@
 :root,
 [data-theme='european'] {
   --brand: var(--european);
+  --plumage: #946f45;
+  --breast: #f15f00;
   --hue: 85;
   --tint: 0.022;
 }
 /* American robin: brick red breast, dark slate back and head. */
 [data-theme='american'] {
   --brand: var(--american);
+  --plumage: #667985;
+  --breast: #cb5e35;
   --hue: 230;
   --tint: 0.024;
 }
 /* Pink robin: rose pink breast, sooty black back. */
 [data-theme='pink'] {
   --brand: var(--pink);
+  --plumage: #86707a;
+  --breast: #ef508a;
   --hue: 350;
   --tint: 0.024;
 }
 /* Siberian blue robin: blue from crown to tail, white beneath. */
 [data-theme='siberian'] {
   --brand: var(--siberian);
+  --plumage: #4973cf;
+  --breast: #8094ae;
   --hue: 264;
   --tint: 0.03;
 }
 /* Rufous-backed robin: rufous back, dark grey head and wings, white throat. */
 [data-theme='rufous'] {
   --brand: var(--rufous);
+  --plumage: #ac624f;
+  --breast: #8b9197;
   --hue: 38;
   --tint: 0.028;
 }
 /* Flame robin: flame orange breast, dark grey brown back, white forehead and wing bars. */
 [data-theme='flame'] {
   --brand: var(--flame);
+  --plumage: #7f746c;
+  --breast: #f0532f;
   --hue: 60;
   --tint: 0.016;
 }
 /* Red-capped robin: scarlet breast and cap, jet black back, white barring. */
 [data-theme='red-capped'] {
   --brand: var(--red-capped);
+  --plumage: #7b7574;
+  --breast: #e6294c;
   --hue: 15;
   --tint: 0.014;
 }
 /* White-throated robin: orange beneath, grey above, black face, white throat. */
 [data-theme='white-throated'] {
   --brand: var(--white-throated);
+  --plumage: #657a7c;
+  --breast: #d27e3f;
   --hue: 200;
   --tint: 0.014;
 }
 /* Black robin: black from bill to tail. */
 [data-theme='black'] {
   --brand: var(--black);
+  --plumage: #767676;
+  --breast: #616161;
   --hue: 0;
   --tint: 0;
 }
@@ -318,39 +336,66 @@
     background: transparent;
   }
 
-  /* The loader: the body rises as the wing beats down, which is what reads as flight. */
-  .robin-loader {
-    animation: robin-bob 0.5s ease-in-out infinite;
+  /* The loader: a day on the calendar fills from its corner, then hops to the next. Reduced
+     motion keeps the tile still and fades the corner alone. */
+  .day-loader g {
+    transform-origin: 114px 220px;
+    animation: day-hop 1.6s ease-in-out infinite;
   }
-  .robin-loader .robin-wing {
-    transform-origin: 14px 12px;
-    animation: robin-flap 0.5s ease-in-out infinite;
+  .day-loader .day-fill {
+    transform-origin: 202px 220px;
+    animation: day-fill 1.6s cubic-bezier(0.65, 0, 0.35, 1) infinite;
   }
   @media (prefers-reduced-motion: reduce) {
-    .robin-loader,
-    .robin-loader .robin-wing {
-      animation-duration: 1.6s;
+    .day-loader g {
+      animation: none;
+    }
+    .day-loader .day-fill {
+      animation: day-fade 2.4s ease-in-out infinite;
     }
   }
 }
 
-@keyframes robin-flap {
+@keyframes day-fill {
   0%,
+  92%,
   100% {
-    transform: scaleY(1);
+    transform: scale(0);
   }
+  70%,
+  80% {
+    transform: scale(1);
+  }
+}
+@keyframes day-hop {
+  0%,
+  70%,
+  100% {
+    transform: none;
+  }
+  76% {
+    transform: scale(1.05, 0.95);
+  }
+  85% {
+    transform: translateY(-24px) scale(0.97, 1.03);
+  }
+  94% {
+    transform: scale(1.05, 0.95);
+  }
+}
+@keyframes day-fade {
   50% {
-    transform: scaleY(-0.6);
+    opacity: 0.2;
   }
 }
 
-@keyframes robin-bob {
-  0%,
-  100% {
-    transform: translateY(0.75px);
-  }
-  50% {
-    transform: translateY(-0.75px);
+/* The logo changing species: the new colours go in as it has turned to a plain tile. */
+.mark-turn path {
+  transition: fill 0s 0.27s;
+}
+@media (prefers-reduced-motion: reduce) {
+  .mark-turn path {
+    transition: none;
   }
 }
 

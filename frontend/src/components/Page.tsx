@@ -16,6 +16,7 @@ import {
 
 import { Children, Fragment, createContext, useContext, useRef, useState } from 'react'
 
+import { Mark } from '@/components/Mark'
 import { Alert, AlertTitle } from '@/components/ui/alert'
 import { Card, CardHeader, CardTitle } from '@/components/ui/card'
 import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
@@ -41,7 +42,6 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { STATE_LABEL, type ServiceHealth, type State, type View, clockTime } from '@/lib/api'
 import { type Controls, type PageControls } from '@/lib/controls'
 import type { Status } from '@/lib/items'
-import { logo } from '@/lib/theme'
 import { cn, controlClass } from '@/lib/utils'
 
 /**
@@ -236,21 +236,18 @@ export function PanelBody({
   return <div className={cn('p-4', className)}>{children}</div>
 }
 
-/**
- * The robin of the logo in one colour, `currentColor`, standing in wherever data is missing:
- * a cover with no art, a list with nothing in it. The back sits back, the breast and bill
- * lead, the eye cut out of the breast.
- */
-export function Robin({ className }: { className?: string }) {
+/** The name as the logo draws it, the dot of the i in the shape and colour of the breast. */
+export function Wordmark({ className }: { className?: string }) {
   return (
-    <svg viewBox="18 14 100 100" fill="currentColor" aria-hidden className={className}>
-      <circle cx="64" cy="64" r="38" opacity=".45" />
-      {/* The breast is where a circle on it meets the body's. */}
+    <svg viewBox="0 -164 556 168" role="img" aria-label="Robin" className={className}>
       <path
-        fillRule="evenodd"
-        d="M96.31 44.01A31 31 0 1 0 72.27 101.09A38 38 0 0 0 96.31 44.01ZM82.5 51a4.5 4.5 0 1 0 9 0a4.5 4.5 0 1 0-9 0Z"
+        fill="currentColor"
+        d="M13.6 0V-142H78.6Q94.4 -142 106.08 -136.8Q117.76 -131.6 124.14 -122.14Q130.52 -112.68 130.52 -99.8Q130.52 -89.88 126.58 -82.22Q122.64 -74.56 115.48 -69.68Q108.32 -64.8 98.64 -63.28L98.08 -65.24Q112.68 -65.24 120.1 -59Q127.52 -52.76 128.4 -40.36L131.76 0H96.28L93.96 -34.56Q93.48 -42.56 89.34 -46.36Q85.2 -50.16 75.04 -50.16H48.4V0ZM48.4 -78.64H73.28Q83.72 -78.64 89.32 -83.24Q94.92 -87.84 94.92 -96.2Q94.92 -104.76 89.28 -109.14Q83.64 -113.52 72.84 -113.52H48.4ZM198.52 2.4Q181.52 2.4 168.84 -4.56Q156.16 -11.52 149.12 -24.18Q142.08 -36.84 142.08 -53.8Q142.08 -70.8 149.12 -83.36Q156.16 -95.92 168.84 -102.96Q181.52 -110 198.52 -110Q215.52 -110 228.18 -102.96Q240.84 -95.92 247.88 -83.36Q254.92 -70.8 254.92 -53.8Q254.92 -36.84 247.88 -24.18Q240.84 -11.52 228.18 -4.56Q215.52 2.4 198.52 2.4ZM198.52 -23.04Q208.64 -23.04 214.1 -31.06Q219.56 -39.08 219.56 -53.8Q219.56 -68.36 214.1 -76.46Q208.64 -84.56 198.52 -84.56Q188.4 -84.56 182.92 -76.46Q177.44 -68.36 177.44 -53.8Q177.44 -39.08 182.92 -31.06Q188.4 -23.04 198.52 -23.04ZM334 2.4Q322.68 2.4 314.56 -2.34Q306.44 -7.08 301.84 -15.68L301.24 0H267.96V-142H302.36V-92.16Q306.84 -100.04 314.92 -105.02Q323 -110 334 -110Q347.52 -110 357.48 -103.04Q367.44 -96.08 372.88 -83.44Q378.32 -70.8 378.32 -53.8Q378.32 -36.8 372.88 -24.16Q367.44 -11.52 357.48 -4.56Q347.52 2.4 334 2.4ZM323.24 -23.04Q332 -23.04 337.48 -31.08Q342.96 -39.12 342.96 -53.8Q342.96 -68.52 337.64 -76.54Q332.32 -84.56 323.32 -84.56Q316.72 -84.56 311.96 -80.98Q307.2 -77.4 304.78 -70.52Q302.36 -63.64 302.36 -53.8Q302.36 -44.2 304.78 -37.3Q307.2 -30.4 311.94 -26.72Q316.68 -23.04 323.24 -23.04ZM391.36 0V-107.6H425.76V0ZM444.16 0V-107.6H475.08L476.48 -74.68L472.24 -75.36Q473.6 -88.28 478.52 -95.82Q483.44 -103.36 490.86 -106.68Q498.28 -110 507.28 -110Q518.68 -110 526.9 -105.08Q535.12 -100.16 539.58 -91.06Q544.04 -81.96 544.04 -69.16V0H509.64V-57.48Q509.64 -65.68 508.46 -71.42Q507.28 -77.16 504.12 -80.18Q500.96 -83.2 495.2 -83.2Q486.84 -83.2 482.7 -76.54Q478.56 -69.88 478.56 -57.48V0Z"
       />
-      <path d="m100 53 10 3.5-10 3z" />
+      <path
+        className="fill-accent"
+        d="M427.56 -160V-130A8 8 0 0 1 419.56 -122H389.56A38 38 0 0 1 427.56 -160Z"
+      />
     </svg>
   )
 }
@@ -265,7 +262,7 @@ export function PanelEmpty({
 }) {
   return (
     <PanelBody className={cn('flex items-center gap-3 text-xs text-ink-faint', className)}>
-      <Robin className="size-6 shrink-0 opacity-60" />
+      <Mark mono className="size-6 shrink-0 opacity-60" />
       {children}
     </PanelBody>
   )
@@ -305,7 +302,7 @@ export function Notice({
     <Empty className="rounded-card border border-line bg-surface shadow-raised md:p-10">
       <EmptyHeader>
         <EmptyMedia variant="icon" className="size-12 bg-raised text-ink-faint">
-          <Robin className="size-7!" />
+          <Mark mono motion="blink" className="size-7!" />
         </EmptyMedia>
         <EmptyTitle className="text-sm font-medium text-ink-dim">{children}</EmptyTitle>
       </EmptyHeader>
@@ -618,7 +615,7 @@ export function FilterSelect({
   )
 }
 
-/** Below an infinite list, the robin in flight while the next page is on its way. */
+/** Below an infinite list, the loader while the next page is on its way. */
 export function NextPage({ loading }: { loading: boolean }) {
   return (
     <div className="flex h-16 items-center justify-center">
@@ -678,10 +675,11 @@ function Cloud({ className, style }: { className: string; style: React.CSSProper
 }
 
 /**
- * The logo in flight, streaks of wind and clouds passing behind and across it. `small` sits in a
- * line, streaks alone.
+ * The logo in flight, streaks of wind and clouds passing behind and across it. It lands as a day
+ * and becomes the robin first. `small` sits in a line, already flying, streaks alone.
  */
 export function FlyingLogo({ small = false }: { small?: boolean }) {
+  const [flying, setFlying] = useState(small)
   const place = (top: string, width: string, delay: number, duration: number) =>
     ({ top, width, animationDelay: `${delay}s`, '--d': duration }) as React.CSSProperties
   const sky = (front: boolean) => [
@@ -709,7 +707,10 @@ export function FlyingLogo({ small = false }: { small?: boolean }) {
       />
     )),
   ]
-  const wind = 'pointer-events-none absolute inset-0 overflow-hidden flight-wind'
+  const wind = cn(
+    'pointer-events-none absolute inset-0 overflow-hidden flight-wind transition-opacity duration-500',
+    !flying && 'opacity-0',
+  )
   return (
     <div
       aria-hidden
@@ -721,10 +722,10 @@ export function FlyingLogo({ small = false }: { small?: boolean }) {
     >
       <div className={wind}>{sky(false)}</div>
       {/* Positioned, so it paints over the wind behind it and under the wind in front. */}
-      <img
-        src={logo(document.documentElement.dataset.theme)}
-        alt=""
-        className={cn('flight relative', small ? 'size-6' : 'size-24')}
+      <Mark
+        motion={small ? undefined : 'reveal'}
+        onEnd={() => setFlying(true)}
+        className={cn('relative', flying && 'flight', small ? 'size-6' : 'size-24')}
       />
       <div className={wind}>{sky(true)}</div>
     </div>

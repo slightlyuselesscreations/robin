@@ -1,19 +1,24 @@
 <div align="center">
 
-<img src="assets/logo.svg" alt="Robin" width="771" height="75">
+<h1>
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="assets/lockup-dark.svg">
+<img src="assets/lockup-light.svg" alt="Robin" height="96">
+</picture>
+</h1>
 
-# Robin
+<img src="assets/logo.svg" alt="The nine robins Robin can wear, one for each theme" width="514" height="50">
 
 **Your personal entertainment tracker and manager.**
 
 A self-hosted, future release tracker for games, movies, shows, books, comics and possibly more.
 
-[![Image](https://img.shields.io/badge/ghcr.io-robin-e4572e?style=flat-square&logo=docker&logoColor=white)](https://ghcr.io/slightlyuselesscreations/robin)
-![Python](https://img.shields.io/badge/python-3.13-3776ab?style=flat-square&logo=python&logoColor=white)
+[![Image](https://img.shields.io/badge/ghcr.io-robin-F15F00?style=flat-square&logo=docker&logoColor=white)](https://ghcr.io/slightlyuselesscreations/robin)
+![Python](https://img.shields.io/badge/python-3.14-3776ab?style=flat-square&logo=python&logoColor=white)
 ![React](https://img.shields.io/badge/react-19-61dafb?style=flat-square&logo=react&logoColor=black)
 [![Ko-fi](https://img.shields.io/badge/Ko--fi-support-ff5e5b?style=flat-square&logo=ko-fi&logoColor=white)](https://ko-fi.com/slightlyuselesscreations)
 
-[What Robin is](#what-robin-is) · [Features](#features) · [How tracking works](#how-tracking-works) · [How integrations work](#how-integrations-work) · [Install](#install) · [What it is not](#what-it-is-not) · [Screenshots](#screenshots) · [Roadmap](#roadmap) · [FAQ](#faq) · [Support](#support)
+[The idea](#the-idea-behind) · [How it works](#how-does-it-work-in-short-ish) · [Integrations](#how-integrations-work) · [Favourites](#how-favourites-work) · [Install](#install) · [What it is not](#what-it-is-not) · [Screenshots](#screenshots) · [Roadmap](#roadmap) · [FAQ](#faq) · [Support](#support)
 
 </div>
 
@@ -58,9 +63,9 @@ I consider `Robin` to be feature stable. That said, there are new features plann
 
 ## How does it work (in short-ish)
 
-`Robin` shifts its objects into three different phases, makine one lifecycle:
+`Robin` shifts its objects into three different phases, making one lifecycle:
 
-1. `Monitored` is the initial phase, once you monitor an item you are waiting to hear more about it. `Robin` will track it's release date hourly, and if anything changes you will be notified. Or, depending on how (or when) you want to be notified, it will warn you of an imminent release. Or about its status on the next phase.
+1. `Monitored` is the initial phase, once you monitor an item you are waiting to hear more about it. `Robin` will track its release date hourly, and if anything changes you will be notified. Or, depending on how (or when) you want to be notified, it will warn you of an imminent release. Or about its status on the next phase.
 2. `Tracked` this is a state that appears exclusively when you have a supported integration configured that a category's item also supports. It is a state AFTER an official release has already happened, but you're still waiting for an integration to do its job before `Robin` can move to the next phase.
 3. `Notified` this is an object's final phase in its lifecycle. At this point `Robin` is aware that you either actually got notified of an approaching release and/or got what you wanted from an integration that was handling that item up to that point.
 
@@ -93,7 +98,7 @@ It is important to understand that these integrations are all optional. `Robin` 
 
 The `favourites` feature is one of `Robin`'s most powerful tools. In short, it allows you to automatically monitor anything that your favourited item has in store for the future.
 
-In practical terms: a simple example would be favouriting the `Marvel` movie studio. By doing that, `Robin` will make sure that any movie appearing from it is automatically monitored. The same goes for almost anything that a certain item has metadata for. You could favourite a comic book series, a character within one, a character from a movie, an actor in one, TV network, a specific director, an entire franchise or even a specific comic book arist you love.
+In practical terms: a simple example would be favouriting the `Marvel` movie studio. By doing that, `Robin` will make sure that any movie appearing from it is automatically monitored. The same goes for almost anything that a certain item has metadata for. You could favourite a comic book series, a character within one, a character from a movie, an actor in one, TV network, a specific director, an entire franchise or even a specific comic book artist you love.
 
 ## Install
 
@@ -142,7 +147,7 @@ Open `http://<your-server>:8080`, sign in with it and choose your own password. 
 
 - **Not designed for the open internet:** `Robin` is not something you should open up to the internet. It is secure, and always will be. But I do **not** recommend exposing it to the internet. That is not something I am stressing about.
 - **Not a multiple user requests handler:** `Robin` is managed by one account, no other users, no requests to approve. And no plans to make it into one. There are other great projects for this, one of them being: [Seerr](https://seerr.dev/)
-- **Not a downloader:** Robin does not download anything. If you have your own infrastrucure, that job is handed over.
+- **Not a downloader:** Robin does not download anything. If you have your own infrastructure, that job is handed over.
 - **Not a backlog catalogue:** `Robin` lists what's coming, from tomorrow on.
 - **Not a library manager or player.** Once a release date has passed, `Robin` will stop caring about it. Including caring about anything from its configured integrations with your infrastructure. It will not manage lifecycle of anything past what it is designed to do, and definitely not for anything that has to do with the integrations it briefly talks to.
 
@@ -208,36 +213,54 @@ Or run it from source with [uv](https://docs.astral.sh/uv/) and [pnpm](https://p
 
 </details>
 
-## Built with
+## Support
 
-[FastAPI](https://fastapi.tiangolo.com) · SQLite · [httpx](https://www.python-httpx.org) · [React](https://react.dev) · [Vite](https://vite.dev) · [Tailwind](https://tailwindcss.com) · [shadcn/ui](https://ui.shadcn.com) · [TanStack](https://tanstack.com)
+`Robin` is free, and donating unlocks nothing extra. If you’d like to support it anyway:
 
-Data from [`IGDB`](https://www.igdb.com), [`TMDB`](https://www.themoviedb.org), [`Hardcover`](https://hardcover.app), [`Metron`](https://metron.cloud) and [`PreDB`](https://predb.net). 
+- **Ko-fi:** [slightlyuselesscreations](https://ko-fi.com/slightlyuselesscreations)
+- **Bitcoin (BTC):** `bc1q83gy5tdnt267wwr5tdjzq2n9d4r0yznp6stpez`
+- **Ethereum (ETH):** `0xDf8751F392D5087B67134d2AFd8248a48aEf396A`
 
-*This product uses the `TMDB` API but is not endorsed or certified by `TMDB`.*
+| Bitcoin (BTC) | Ethereum (ETH) |
+| :---: | :---: |
+| <img src="assets/qr-btc.png" width="180" alt="QR code of the Bitcoin address"> | <img src="assets/qr-eth.png" width="180" alt="QR code of the Ethereum address"> |
+
+## Attributions
+
+`Robin` wouldn’t exist without the tireless work of all its data sources:
+
+- [IGDB](https://www.igdb.com): games
+- [TMDB](https://www.themoviedb.org): movies and shows
+- [Hardcover](https://hardcover.app): books
+- [Metron](https://metron.cloud): comics
+- [PreDB](https://predb.net): release checks
+
+the projects it can work with:
+
+[Prowlarr](https://prowlarr.com), [qBittorrent](https://www.qbittorrent.org), [Radarr](https://radarr.video), [Sonarr](https://sonarr.tv) and [Suwayomi](https://github.com/Suwayomi/Suwayomi-Server).
+
+its tech stack:
+
+[FastAPI](https://fastapi.tiangolo.com), [SQLite](https://sqlite.org), [httpx](https://www.python-httpx.org), [Apprise](https://github.com/caronc/apprise), [React](https://react.dev), [Vite](https://vite.dev), [Tailwind CSS](https://tailwindcss.com), [shadcn/ui](https://ui.shadcn.com) and [TanStack](https://tanstack.com). Icons are from [Lucide](https://lucide.dev), and the typeface is [Geist](https://vercel.com/font).
+
+and the skills and plugins used to build it:
+
+- In [Claude Code](https://claude.com/product/claude-code): [Ponytail](https://github.com/DietrichGebert/ponytail) by DietrichGebert and [Logo Design Skill](https://github.com/kaankiziltug/logo-design-skill) by kaankiziltug
+
+I urge you to look at all of these projects yourself.
 
 ## License
 
 `Robin` is licensed under the [GNU AGPL v3](LICENSE). You are free to use it, change it and share it. If you run a changed version of `Robin` for other people, you have to share your changes with them too.
 
-## Support
+## Disclaimers
 
-`Robin` is free. If you like this project please consider helping me out. Any cent will go into making sure `Robin` is updated, bug free and stays slightly useful for the foreseeable future.
+This product uses the TMDB API but is not endorsed or certified by TMDB.
 
-<a href="https://ko-fi.com/slightlyuselesscreations"><img src="https://storage.ko-fi.com/cdn/kofi2.png?v=3" alt="Buy me a coffee at ko-fi.com" height="36"></a>
+`Robin` is not affiliated with any of its data sources, or with the projects it can work with. Titles, covers and artwork belong to their owners.
 
-## Slightly useless creations AI usage disclaimer
+### Made with AI
 
-Like all other projects under `slightlyuselesscreations`, **90%** of this repository has been generated by Claude Opus 5+ with High reasoning effort. With code audits and reviews performed by Ponytail.
+`Robin`’s code is fully generated by AI: Claude Opus wrote it. The only human effort in `Robin` has gone into its design, QoL and making sure that what came out is as close as possible to a quality project.
 
-The only human "effort" gone into this project is purely conceptual, directional, monetary, in testing and in presentation.
-
-I am an IT senior professional with solid grasp of modern IT concepts, but I am not a programmer of any relevant skill or passion whatsoever.
-
-I take pride and passion into creating something I would use myself, and let everyone else join in. But AI generated software is still just that. I cannot take pride into anything past my idea, because I have done **10%** of the work.
-
-If you do not trust LLMs or me, **DO NOT** use this software. And I recommend you continue being skeptical.
-
-If you have the skill to check past what little I have done, and will be doing as I learn, and want to let me know, I urge you to do so.
-
-Contributions to my projects are allowed exclusively when in direct collaboration with human programmers. I will not vet random full LLM contributions, so they will not be accepted. Kick rocks.
+Contributions are only accepted in direct collaboration with human programmers. Fully AI-generated ones are not.

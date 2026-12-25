@@ -1,6 +1,7 @@
 import { Star } from 'lucide-react'
 import { useSearchParams } from 'react-router-dom'
 
+import { Loading } from '@/components/Loading'
 import { FavouriteMenu } from '@/components/ItemMenus'
 import { Items } from '@/components/MediaCard'
 import {
@@ -14,7 +15,7 @@ import {
   Segmented,
   ViewSwitch,
 } from '@/components/Page'
-import { Spinner } from '@/components/ui/spinner'
+import { useWait } from '@/hooks/use-wait'
 import type { Favourite, FavouriteCategory } from '@/lib/api'
 import { CATEGORY, useShown } from '@/lib/categories'
 import { asView, usePageControls } from '@/lib/controls'
@@ -26,6 +27,7 @@ import { withParam } from '@/lib/params'
 export function Favourites() {
   const [params] = useSearchParams()
   const favourites = useFavourites()
+  const wait = useWait(favourites.isPending)
   const shown = useShown()
   const controls = usePageControls('favourites', { view: 'cover', type: 'all' })
   const view = asView(controls.values.view, 'cover')
@@ -66,8 +68,8 @@ export function Favourites() {
         </Options>
       </PageHeader>
 
-      {favourites.isPending ? (
-        <Spinner className="m-10 size-8 text-ink-dim" />
+      {wait.waiting ? (
+        <Loading arriving={wait.arriving} onEnd={wait.onEnd} />
       ) : listed.every((c) => !of(c).length) ? (
         <Notice>No favourites yet.</Notice>
       ) : (

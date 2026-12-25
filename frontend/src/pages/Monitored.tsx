@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
 
+import { Loading } from '@/components/Loading'
 import { BookMenu, ComicMenu, GameMenu, ScreenMenu } from '@/components/ItemMenus'
 import { Items } from '@/components/MediaCard'
 import {
@@ -19,6 +20,7 @@ import {
   ViewSwitch,
 } from '@/components/Page'
 import { Spinner } from '@/components/ui/spinner'
+import { useWait } from '@/hooks/use-wait'
 import {
   type BookReminder,
   COMIC_STATE,
@@ -183,6 +185,7 @@ export function Monitored() {
   // Each category draws as its list arrives, the spinner only while nothing is there to draw.
   const pending = categories.some((c, i) => (!only || c.key === only) && lists[i]?.isLoading)
   const loading = pending && (only ? counts[only] === 0 : shown.length === 0)
+  const wait = useWait(loading)
 
   return (
     <Page>
@@ -206,8 +209,8 @@ export function Monitored() {
         </Options>
       </PageHeader>
 
-      {loading ? (
-        <Spinner className="m-10 size-8 text-ink-dim" />
+      {wait.waiting ? (
+        <Loading arriving={wait.arriving} onEnd={wait.onEnd} />
       ) : shown.length === 0 || (only && counts[only] === 0) ? (
         <Notice>Nothing monitored yet.</Notice>
       ) : (

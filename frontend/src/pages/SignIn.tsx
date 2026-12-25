@@ -2,12 +2,14 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Fingerprint, KeyRound, LogIn } from 'lucide-react'
 import { useEffect, useState } from 'react'
 
+import { Loading } from '@/components/Loading'
 import { CodeInput } from '@/components/CodeInput'
 import { Field, FlyingLogo, Notice, PanelBody, Section } from '@/components/Page'
 import { Button } from '@/components/ui/button'
 import { FieldError, FieldSeparator } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { Spinner } from '@/components/ui/spinner'
+import { useWait } from '@/hooks/use-wait'
 import { SIGNED_OUT, api, cancelled, passkeysSupported, signedOut, errorText } from '@/lib/api'
 import { riseAt } from '@/lib/motion'
 import { INPUT } from '@/lib/utils'
@@ -16,6 +18,7 @@ import { INPUT } from '@/lib/utils'
 export function AuthGate({ children }: { children: React.ReactNode }) {
   const client = useQueryClient()
   const me = useQuery({ queryKey: ['me'], queryFn: api.me, staleTime: Infinity })
+  const wait = useWait(me.isPending)
 
   useEffect(() => {
     const onSignedOut = () => signedOut(client)
@@ -23,19 +26,15 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener(SIGNED_OUT, onSignedOut)
   }, [client])
 
-  if (me.isPending) {
-    return (
-      <Screen>
-        <Spinner className="mx-auto size-8 text-ink-dim" />
-      </Screen>
-    )
-  }
   if (me.isError) {
     return (
       <Screen>
         <Notice tone="bad">Robin is not answering.</Notice>
       </Screen>
     )
+  }
+  if (wait.waiting || !me.data) {
+    return <Loading arriving={wait.arriving} onEnd={wait.onEnd} className="min-h-svh bg-base" />
   }
   if (!me.data.signed_in) return <SignIn />
   if (me.data.one_time) return <Claim username={me.data.username} />

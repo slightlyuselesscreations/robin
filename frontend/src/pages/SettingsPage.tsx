@@ -40,6 +40,8 @@ import { createContext, useContext, useEffect, useState } from 'react'
 import { NavLink, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
 
+import { Loading } from '@/components/Loading'
+import { Mark } from '@/components/Mark'
 import { CodeInput } from '@/components/CodeInput'
 import { ReleaseTag } from '@/components/MediaCard'
 import {
@@ -75,6 +77,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { Spinner } from '@/components/ui/spinner'
+import { useWait } from '@/hooks/use-wait'
 import { Switch } from '@/components/ui/switch'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import {
@@ -2859,6 +2862,7 @@ function SetupIntegrations(props: StoredProps) {
     queryFn: () => api.health(true),
     staleTime: 0,
   })
+  const wait = useWait(!health.data)
   const save = useMutation({
     mutationFn: () => api.saveSettings(props.form),
     onSuccess: async () => {
@@ -2880,7 +2884,9 @@ function SetupIntegrations(props: StoredProps) {
   const Open = open ? INTEGRATIONS[open].Panel : null
   let i = 0
 
-  if (!health.data) return <Spinner className="mx-auto size-8 text-ink-dim" />
+  if (wait.waiting || !health.data) {
+    return <Loading arriving={wait.arriving} onEnd={wait.onEnd} />
+  }
   return (
     <div className="space-y-10">
       {groups.map(({ key, label: title, icon: Icon, entries }) => (
@@ -3129,7 +3135,7 @@ export function Setup({ step }: { step: string }) {
   return (
     <div className="flex min-h-svh flex-col items-center bg-base px-4 py-10 sm:py-14">
       <header className="rise flex flex-col items-center gap-3">
-        <img key={theme} src={logo(theme)} alt="" className="pop size-16" />
+        <Mark theme={theme} className="size-16" />
         <span className="text-2xl font-semibold tracking-tight text-ink">Robin</span>
       </header>
 

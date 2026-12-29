@@ -8,10 +8,12 @@ while Robin was off is not missed.
 Of the releases a game takes, the first listed is grabbed once it comes from a group outside the
 scene set in Settings, or PreDB has it pre'd as the full game and not nuked. One PreDB lists as
 anything else, nuked or an update, is passed over. One PreDB cannot vouch for, because it does
-not list it or did not answer, is held for the user to confirm, and the user is told. With
-qBittorrent set, a grab goes there under the category set in Settings, tagged so its download
-is followed, and the user is told once it is done. Without it, Prowlarr hands the grab to its
-own download client, and Robin follows it no further.
+not list it or did not answer, is held for the user to confirm, and the user is told. Every sync
+asks PreDB about the held release again: once PreDB vouches for it, or its group is outside the
+scene set in Settings, it is grabbed, and once PreDB lists it as bad, the hold is dropped and
+the release forgotten. With qBittorrent set, a grab goes there under the category set in
+Settings, tagged so its download is followed, and the user is told once it is done. Without it,
+Prowlarr hands the grab to its own download client, and Robin follows it no further.
 """
 
 from __future__ import annotations
@@ -56,6 +58,10 @@ async def rss_sync() -> int:
     log.info("grabs: sync, %d releases, %d waiting", len(releases), len(waiting))
     grabbed = 0
     for request in waiting:
+        found = await _recheck(request)
+        grabbed += found
+        if found:
+            continue
         grabbed += await _consider(releases, request)
     return grabbed
 
@@ -135,24 +141,62 @@ async def _consider(releases: list[dict[str, Any]], request: dict[str, Any]) -> 
             settings,
             request,
             title=f"Confirm a release for {request['game_name']}",
-            message=f"PreDB could not vouch for {unsure['title']}. Open the game in Robin to "
-            "grab it or reject it.",
+            message=f"PreDB could not vouch for {unsure['title']} yet. Robin keeps checking. "
+            "Open the game in Robin to grab it or reject it now.",
         )
     return 0
 
 
-async def _grab(release: dict[str, Any], request: dict[str, Any]) -> int:
-    """Grab once ever. A failed grab hands the game back to waiting with its error."""
+async def _recheck(request: dict[str, Any]) -> int:
+    """Ask PreDB again about the release held for the user, so it waits on no more than it must.
+    Once PreDB lists it as the full game and not nuked, or its group is outside the scene set, it
+    is grabbed; listed as anything else, it is dropped and the release forgotten; while PreDB
+    cannot vouch for it, it waits on and the user is told nothing."""
+    request_id = int(request["id"])
+    release = db.review(request_id)
+    if release is None:
+        return 0
+    title = str(release["title"])
+    settings = db.get_settings()
+    group = filters.release_group(title) or ""
+    known: dict[str, tuple[str, int]] = {}
+    if group.lower() in {g.lower() for g in settings.p2p_groups}:
+        verdict = "clean"
+    else:
+        try:
+            known = await predb.pres(filters.search_term_for(request["game_name"]), group)
+        except upstream.UpstreamError as exc:
+            log.warning("grabs: PreDB could not be asked about %s: %s", title, exc)
+            return 0
+        verdict = predb.verdict(title, known)
+    # The user may answer while PreDB is being asked. Act on the hold only while it is still the
+    # same release, read again with no await in between.
+    if db.review(request_id) != release:
+        return 0
+    if verdict == "clean":
+        return await _grab(release, request, held=True)
+    if verdict == "bad":
+        section, status = known[predb.key(title)]
+        log.info("grabs: skipped %s: PreDB %s, status %d", title, section, status)
+        db.reject_review(request_id)
+    return 0
+
+
+async def _grab(release: dict[str, Any], request: dict[str, Any], *, held: bool = False) -> int:
+    """Grab once ever. A failed grab hands the game back to waiting with its error, and a release
+    held for review goes back under review."""
     request_id = int(request["id"])
     # Claimed before it is sent, in the statement that checks it is still waiting, so the sync
     # and a search cannot both grab it.
     if not db.claim_grab(request_id, str(release["title"])):
         return 0
     try:
-        await _send(release, request)
+        await _send(release, request, held=held)
     except upstream.UpstreamError as exc:
         log.warning("grabs: could not grab %s: %s", release["title"], exc)
         db.release_grab(request_id, request["status"])
+        if held:
+            db.put_in_review(request_id, release)
         db.set_request_error(request_id, str(exc))
         return 0
     log.info("grabs: grabbed %s for %s", release["title"], request["game_name"])

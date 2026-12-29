@@ -358,6 +358,130 @@ async def test_a_release_predb_cannot_vouch_for_waits_for_the_user(
     assert indexers["told"] == ["Confirm a release for Cyberpunk 2077"], "told once"
 
 
+async def test_a_held_release_is_grabbed_once_predb_vouches_for_it(
+    client: AsyncClient, indexers: dict[str, Any], notices: None
+) -> None:
+    indexers["releases"] = [release("Cyberpunk.2077-NEWGRP")]
+    await client.post("/api/monitored", json={"igdb_id": 1877})
+    assert grabbed(indexers) == []
+    request_id = db.list_requests()[0]["id"]
+    held = db.review(request_id)
+    assert held is not None and held["title"] == "Cyberpunk.2077-NEWGRP", "held for the user"
+
+    indexers["pres"] = {"Cyberpunk.2077-NEWGRP": 0}
+    indexers["releases"] = []
+    assert await grabs.rss_sync() == 1, "the indexers list nothing, the stored release counts"
+    assert grabbed(indexers) == ["Cyberpunk.2077-NEWGRP"]
+    stored = db.list_requests()[0]
+    assert (stored["status"], stored["review_release"]) == ("matched", None)
+    assert indexers["told"] == [
+        "Confirm a release for Cyberpunk 2077",
+        "Cyberpunk 2077 is downloading",
+    ]
+
+
+async def test_a_held_release_predb_lists_as_nuked_is_dropped(
+    client: AsyncClient, indexers: dict[str, Any], notices: None
+) -> None:
+    indexers["releases"] = [release("Cyberpunk.2077-NEWGRP")]
+    await client.post("/api/monitored", json={"igdb_id": 1877})
+    request_id = db.list_requests()[0]["id"]
+    told = len(indexers["told"])
+
+    indexers["pres"] = {"Cyberpunk.2077-NEWGRP": 1}
+    assert await grabs.rss_sync() == 0
+    assert grabbed(indexers) == []
+    stored = db.list_requests()[0]
+    assert (stored["status"], stored["review_release"]) == ("monitored", None), "no longer held"
+    assert db.rejected(request_id) == {"Cyberpunk.2077-NEWGRP"}, "forgotten"
+    assert len(indexers["told"]) == told, "told nothing"
+
+    indexers["releases"] = [release("Cyberpunk.2077-NEWGRP")]
+    assert await grabs.rss_sync() == 0, "never held again"
+    assert db.list_requests()[0]["review_release"] is None
+
+
+async def test_a_held_release_waits_on_while_predb_cannot_vouch_for_it(
+    client: AsyncClient, indexers: dict[str, Any], notices: None
+) -> None:
+    indexers["releases"] = [release("Cyberpunk.2077-NEWGRP")]
+    await client.post("/api/monitored", json={"igdb_id": 1877})
+
+    assert await grabs.rss_sync() == 0, "PreDB still empty"
+    indexers["predb_down"] = upstream.UpstreamError("Could not reach PreDB: timed out")
+    assert await grabs.rss_sync() == 0, "PreDB down"
+    stored = db.list_requests()[0]
+    assert stored["review_release"] == "Cyberpunk.2077-NEWGRP", "still held"
+    assert indexers["told"] == ["Confirm a release for Cyberpunk 2077"], "told once"
+
+
+async def test_a_release_the_user_rejects_while_predb_is_asked_is_not_grabbed(
+    client: AsyncClient, indexers: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    indexers["releases"] = [release("Cyberpunk.2077-NEWGRP")]
+    await client.post("/api/monitored", json={"igdb_id": 1877})
+    request_id = db.list_requests()[0]["id"]
+    indexers["pres"] = {"Cyberpunk.2077-NEWGRP": 0}
+
+    async def pres_then_reject(term: str, group: str) -> dict[str, tuple[str, int]]:
+        db.reject_review(request_id)
+        return {predb.key("Cyberpunk.2077-NEWGRP"): ("GAMES", 0)}
+
+    monkeypatch.setattr(predb, "pres", pres_then_reject)
+    assert await grabs.rss_sync() == 0
+    assert grabbed(indexers) == []
+    assert db.list_requests()[0]["review_release"] is None
+    assert db.rejected(request_id) == {"Cyberpunk.2077-NEWGRP"}
+
+
+async def test_a_held_release_whose_grab_fails_is_held_again(
+    client: AsyncClient, indexers: dict[str, Any], notices: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    indexers["releases"] = [release("Cyberpunk.2077-NEWGRP")]
+    await client.post("/api/monitored", json={"igdb_id": 1877})
+    indexers["pres"] = {"Cyberpunk.2077-NEWGRP": 0}
+
+    async def refused(*_: Any, **__: Any) -> None:
+        raise upstream.UpstreamError("qBittorrent refused the torrent")
+
+    add = qbittorrent.add
+    monkeypatch.setattr(qbittorrent, "add", refused)
+    assert await grabs.rss_sync() == 0
+    stored = db.list_requests()[0]
+    assert stored["status"] == "monitored"
+    assert stored["review_release"] == "Cyberpunk.2077-NEWGRP", "held again"
+    assert "refused the torrent" in stored["error"]
+    assert indexers["told"] == ["Confirm a release for Cyberpunk 2077"], "no second notice"
+
+    monkeypatch.setattr(qbittorrent, "add", add)
+    assert await grabs.rss_sync() == 1, "the next sync tries again"
+    assert grabbed(indexers) == ["Cyberpunk.2077-NEWGRP"]
+    assert db.list_requests()[0]["error"] is None
+
+
+async def test_a_held_release_is_searched_again_before_prowlarr_takes_it(
+    client: AsyncClient, indexers: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pushed: list[str] = []
+
+    async def grab(found: dict[str, Any]) -> None:
+        pushed.append(found["title"])
+
+    monkeypatch.setattr(prowlarr, "grab", grab)
+    db.save_settings({"qbittorrent_url": ""})
+    indexers["releases"] = [release("Cyberpunk.2077-NEWGRP")]
+    await client.post("/api/monitored", json={"igdb_id": 1877})
+    indexers["pres"] = {"Cyberpunk.2077-NEWGRP": 0}
+    searched = len(indexers["searched"])
+
+    assert await grabs.rss_sync() == 1
+    assert indexers["searched"][searched:] == [
+        "",
+        "Cyberpunk 2077",
+    ], "searched again, Prowlarr forgets"
+    assert pushed == ["Cyberpunk.2077-NEWGRP"]
+
+
 async def test_a_confirmed_release_is_grabbed(
     client: AsyncClient, indexers: dict[str, Any]
 ) -> None:

@@ -121,7 +121,8 @@ function Body({ igdbId, onClose }: { igdbId: number; onClose: () => void }) {
             </h4>
             <div className="space-y-3 p-4 text-sm">
               <p className="text-ink">
-                Nothing vouches for this release yet. Robin grabs nothing until you say so.
+                PreDB does not vouch for this release yet. Robin keeps checking and grabs it once it
+                does, or you can decide now.
               </p>
               <p className="rounded-md border border-line bg-ground px-3 py-2.5 font-mono text-xs break-all text-ink">
                 {entry.review_release}

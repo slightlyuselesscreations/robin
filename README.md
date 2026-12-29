@@ -88,7 +88,7 @@ Keep in mind that **everything is optional.** `Robin` is fully modular. A catego
 
 Here's a very brief description of what you can do, with infrastructure you might already run:
 
-1. Monitored `PC` games: when `Prowlarr` is configured, a PC game is periodically searched through your instance and its results are checked against a `PreDB` API for release quality and then handed off to `qBittorrent`. When `PreDB` can't vouch for a release, `Robin` requests your intervention, and the hand off is manual.
+1. Monitored `PC` games: when `Prowlarr` is configured, a PC game is periodically searched through your instance and its results are checked against a `PreDB` API for release quality and then handed off to `qBittorrent`. When `PreDB` can't vouch for a release, `Robin` asks you, and keeps checking in case `PreDB` does later.
 2. When `Suwayomi` is configured with a source capable of displaying comics, you will be able to track comic books that are releasing each week, and also browse the source itself directly from `Robin`, adding any comic to the Suwayomi library itself. Both from the comics found in `Metron` or directly from `Suwayomi`'s source.
 3. When `Sonarr` or `Radarr` are configured: `Robin`'s `Home` page will reflect your `*arr` stack. Items that are already present in your stack will be marked by color coding their names around `Robin`. And when you monitor something from `Robin` you can set it up to automatically add them to your stack, or do it manually. Anything your stack already holds that hasn’t come out yet and isn't already on `Robin` can also be automatically monitored.
 

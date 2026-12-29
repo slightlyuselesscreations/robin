@@ -1,6 +1,6 @@
 """Remind me on Screens: when a notice is due, and that it is sent once."""
 
-from datetime import date, datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 import pytest
@@ -41,6 +41,12 @@ def show(season: int, episode: int, air_date: str) -> dict[str, Any]:
             "air_date": air_date,
         },
     }
+
+
+def digital(day: str | None) -> dict[str, Any]:
+    dates = [{"type": 4, "release_date": f"{day}T00:00", "note": "Netflix"}] if day else []
+    region = [{"iso_3166_1": "US", "release_dates": dates}]
+    return {**FILM, "release_dates": {"results": region}}
 
 
 def configure(**extra: Any) -> None:
@@ -228,11 +234,13 @@ async def test_reminders_are_set_listed_and_removed(
 ) -> None:
     # Far off, so setting it sends nothing yet.
     configure()
+    day = (datetime.now(UTC) + timedelta(days=60)).date().isoformat()
+    titles["movie"] = digital(day)
     resp = await client.post(
         "/api/screens/reminders", json={"kind": "movie", "tmdb_id": 550, "release_type": "digital"}
     )
     assert resp.status_code == 200
-    assert (resp.json()["date"], resp.json()["status"]) == ("2026-12-25", "waiting")
+    assert (resp.json()["date"], resp.json()["status"]) == (day, "waiting")
 
     # A movie needs a release type the region has.
     bad = await client.post(
@@ -253,11 +261,6 @@ async def test_a_films_date_appearing_moving_and_dropped_is_told_once_each(
 ) -> None:
     configure()
     remind("movie", "digital")
-
-    def digital(day: str | None) -> dict[str, Any]:
-        dates = [{"type": 4, "release_date": f"{day}T00:00", "note": "Netflix"}] if day else []
-        region = [{"iso_3166_1": "US", "release_dates": dates}]
-        return {**FILM, "release_dates": {"results": region}}
 
     async def told(day: str | None) -> list[str]:
         titles["movie"] = digital(day)

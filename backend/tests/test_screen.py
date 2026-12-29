@@ -1,7 +1,7 @@
 """Movies and TV from TMDB: the query each filter makes, dating returning shows, the detail."""
 
 import json
-from datetime import date
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 import httpx
@@ -15,6 +15,9 @@ from tests.conftest import stub_http
 TOKEN = "eyJhbGciOiJIUzI1NiJ9.read-access-token"
 V3_KEY = "0123456789abcdef0123456789abcdef"
 TODAY = date(2026, 10, 7)
+# From the real today, so a film's releases are never already out.
+CINEMA = (datetime.now(UTC) + timedelta(days=30)).date().isoformat()
+DIGITAL = (datetime.now(UTC) + timedelta(days=60)).date().isoformat()
 
 FILTERS: dict[str, Any] = {
     "days": 90,
@@ -213,13 +216,13 @@ def tmdb_stub(monkeypatch: pytest.MonkeyPatch) -> list[httpx.Request]:
                                     {"type": 1, "release_date": "2026-09-01T00:00"},
                                     {
                                         "type": 4,
-                                        "release_date": "2026-12-25T00:00",
+                                        "release_date": f"{DIGITAL}T00:00",
                                         "note": "Apple TV+",
                                     },
                                     {
                                         "type": 3,
                                         "certification": "R",
-                                        "release_date": "2026-12-04T00:00",
+                                        "release_date": f"{CINEMA}T00:00",
                                     },
                                 ],
                             },
@@ -273,15 +276,15 @@ async def test_a_film_takes_the_regions_first_release_past_its_premiere(
     await client.put("/api/settings", json={"tmdb_token": TOKEN})
     detail = (await client.get("/api/screens/movie/550")).json()
     assert (detail["date"], detail["certification"], detail["release"]) == (
-        "2026-12-04",
+        CINEMA,
         "R",
         "Cinema",
     )
     assert detail["makers"] == [{"id": 7, "name": "Someone"}]
     # Each kept release type with a date in the region, the ones a reminder can be set for.
     assert [(r["type"], r["date"]) for r in detail["releases"]] == [
-        ("theatrical", "2026-12-04"),
-        ("digital", "2026-12-25"),
+        ("theatrical", CINEMA),
+        ("digital", DIGITAL),
     ]
     # A digital release is on the platform its note names, the longest name that fits.
     assert detail["releases"][1]["platform"] == {"name": "Apple TV+"}
@@ -292,7 +295,7 @@ async def test_the_page_can_pick_one_release_type(
 ) -> None:
     await client.put("/api/settings", json={"tmdb_token": TOKEN})
     [film] = (await client.get("/api/screens/movie/discover?release=digital")).json()["titles"]
-    assert (film["date"], film["release"]) == ("2026-12-25", "Digital")
+    assert (film["date"], film["release"]) == (DIGITAL, "Digital")
     assert film["platform"]["name"] == "Apple TV+"
     asked = next(r for r in tmdb_stub if r.url.path == "/3/discover/movie")
     assert asked.url.params["with_release_type"] == "4"
@@ -307,7 +310,7 @@ async def test_a_film_carries_the_release_that_puts_it_in_the_window(
     [film] = (await client.get("/api/screens/movie/discover")).json()["titles"]
     assert film["id"] == 550
     # Only digital releases are kept, so the cinema release before it does not date it.
-    assert (film["date"], film["release"]) == ("2026-12-25", "Digital")
+    assert (film["date"], film["release"]) == (DIGITAL, "Digital")
 
 
 async def test_all_lists_movies_and_shows_together(

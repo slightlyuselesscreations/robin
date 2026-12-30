@@ -72,7 +72,7 @@ function DialogBar({
   onBack?: (() => void) | null
 }) {
   return (
-    <div className="flex shrink-0 items-center gap-2.5 border-b border-line bg-raised py-1.5 pr-2 pl-4 max-md:pr-1">
+    <div className="flex shrink-0 items-center gap-2.5 border-b border-line bg-raised py-1.5 pr-2 pl-4 max-md:pt-[calc(0.375rem+var(--edge-top))] max-md:pr-1">
       {onBack ? (
         <button
           type="button"
@@ -100,7 +100,10 @@ function DialogBar({
 function DialogBody({ className, ...props }: React.ComponentProps<'div'>) {
   return (
     <div
-      className={cn('min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 md:p-6', className)}
+      className={cn(
+        'min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 max-md:last:pb-[calc(1rem+var(--edge-bottom))] md:p-6',
+        className,
+      )}
       {...props}
     />
   )
@@ -111,7 +114,7 @@ function DialogFooter({ className, ...props }: React.ComponentProps<'div'>) {
   return (
     <div
       className={cn(
-        'flex shrink-0 flex-wrap items-center justify-end gap-2.5 border-t border-line bg-raised px-4 py-3 max-md:[&_[data-slot=button-group]]:flex-1 max-md:[&_[data-slot=button]]:h-11 max-md:[&_[data-slot=button]:not([data-size=icon])]:flex-1',
+        'flex shrink-0 flex-wrap items-center justify-end gap-2.5 border-t border-line bg-raised px-4 py-3 max-md:pb-[max(0.75rem,var(--edge-bottom))] max-md:[&_[data-slot=button-group]]:flex-1 max-md:[&_[data-slot=button]]:h-11 max-md:[&_[data-slot=button]:not([data-size=icon])]:flex-1',
         className,
       )}
       {...props}

@@ -7,7 +7,6 @@ import {
   Menu,
   PanelLeft,
   ScrollText,
-  Search,
   Settings2,
   Star,
 } from 'lucide-react'
@@ -30,6 +29,7 @@ import {
   useSidebar,
 } from '@/components/ui/sidebar'
 import { useIsMobile } from '@/hooks/use-mobile'
+import { useScrollTop } from '@/hooks/use-scroll-top'
 import { useSignOut } from '@/hooks/use-sign-out'
 import { api } from '@/lib/api'
 import { CATEGORIES, useShown } from '@/lib/categories'
@@ -46,15 +46,6 @@ const MORE: Entry = { to: '/more', label: 'More', icon: Menu }
 const RUNNING: Entry[] = [
   { to: '/logs', label: 'Logs', icon: ScrollText },
   { to: '/settings', label: 'Settings', icon: Settings2 },
-]
-
-/** The phone's tabs. A page none of them names sits under More. */
-const TABS: Entry[] = [
-  HOME,
-  MONITORED,
-  { to: '/search', label: 'Search', icon: Search },
-  FAVOURITES,
-  MORE,
 ]
 
 const isActive = (pathname: string, { to }: Entry) =>
@@ -116,8 +107,8 @@ function DesktopNav() {
   const total = Object.values(counts).reduce((sum, n) => sum + n, 0)
   const categories = CATEGORIES.filter((c) => shown(c.key))
   return (
-    <Sidebar collapsible="icon">
-      <SidebarHeader className="p-2.5 pt-3.5">
+    <Sidebar collapsible="icon" className="ml-(--edge-left)">
+      <SidebarHeader className="p-2.5 pt-[calc(0.875rem+var(--edge-top))]">
         <Link
           to="/"
           aria-label="Home"
@@ -143,7 +134,7 @@ function DesktopNav() {
           ))}
         </SidebarMenu>
       </SidebarContent>
-      <SidebarFooter className="p-2.5 pb-3.5">
+      <SidebarFooter className="p-2.5 pb-[calc(0.875rem+var(--edge-bottom))]">
         <SidebarMenu className="gap-0.5">
           {RUNNING.map((entry) => (
             <NavEntry key={entry.to} entry={entry} />
@@ -162,15 +153,18 @@ function DesktopNav() {
   )
 }
 
+/** The phone's tabs. A page none of them names sits under More. */
 function PhoneTabs() {
   const { pathname } = useLocation()
-  const on = TABS.find((tab) => isActive(pathname, tab)) ?? MORE
+  const shown = useShown()
+  const tabs: Entry[] = [HOME, ...CATEGORIES.filter((c) => shown(c.key)), MORE]
+  const on = tabs.find((tab) => isActive(pathname, tab)) ?? MORE
   return (
     <nav
       aria-label="Main"
-      className="fixed inset-x-0 bottom-0 z-30 flex border-t border-line bg-surface px-1.5 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
+      className="fixed inset-x-0 bottom-0 z-30 flex border-t border-line bg-surface px-1.5 pt-2 pb-[max(0.75rem,var(--edge-bottom))]"
     >
-      {TABS.map((tab) => (
+      {tabs.map((tab) => (
         <Link
           key={tab.to}
           to={tab.to}
@@ -182,7 +176,7 @@ function PhoneTabs() {
         >
           <span
             className={cn(
-              'grid h-[1.875rem] w-13 place-items-center rounded-full',
+              'grid h-[1.875rem] w-full max-w-13 place-items-center rounded-full',
               tab === on && 'bg-accent/25 text-accent',
             )}
           >
@@ -201,10 +195,13 @@ const unfolded = () => !document.cookie.includes('sidebar_state=false')
 /** The app frame: a sidebar that folds to its icons, or on a phone a bar of tabs. */
 export function Shell({ children }: { children: React.ReactNode }) {
   const phone = useIsMobile()
+  useScrollTop()
   return (
     <SidebarProvider defaultOpen={unfolded()}>
       {phone ? <PhoneTabs /> : <DesktopNav />}
-      <SidebarInset className="min-w-0 bg-ground max-md:pb-24">{children}</SidebarInset>
+      <SidebarInset className="min-w-0 bg-ground pt-(--edge-top) pb-(--edge-bottom) max-md:pb-[calc(6rem+var(--edge-bottom))]">
+        {children}
+      </SidebarInset>
     </SidebarProvider>
   )
 }

@@ -23,6 +23,7 @@ Spend less time looking for what's new and more time doing what you love.
 - **Sign-in:** one account, protected with two factor and passkeys.
 - **Backups:** daily encrypted backups of your settings and everything you monitor.
 - **Themes:** nine robins to pick from, each with its own colours.
+- **On your phone:** a layout of its own, and you can add Robin to your home screen. Installing it as an app needs https.
 
 ### Categories
 

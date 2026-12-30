@@ -360,7 +360,8 @@ export function SettingsPage() {
             {changes ? (
               <div
                 role="status"
-                className="sticky bottom-4 z-20 flex flex-wrap items-center gap-2.5 rounded-lg border border-line-strong bg-raised px-4 py-3 shadow-overlay max-md:bottom-24"
+                data-unsaved
+                className="sticky bottom-[calc(1rem+var(--edge-bottom))] z-20 flex flex-wrap items-center gap-2.5 rounded-lg border border-line-strong bg-raised px-4 py-3 shadow-overlay max-md:bottom-[calc(6rem+var(--edge-bottom))]"
               >
                 <span className="flex-1 text-sm font-medium whitespace-nowrap text-ink">
                   {changes} {changes === 1 ? 'change' : 'changes'} not saved
@@ -3310,7 +3311,7 @@ export function Setup({ step }: { step: string }) {
   const body = settings.data ? <Body form={form} setForm={setForm} stored={settings.data} /> : null
 
   return (
-    <div className="flex min-h-svh flex-col items-center bg-ground px-4 py-10 sm:py-14">
+    <div className="flex min-h-svh flex-col items-center bg-ground px-4 pt-[calc(2.5rem+var(--edge-top))] pb-[calc(2.5rem+var(--edge-bottom))] sm:pt-[calc(3.5rem+var(--edge-top))] sm:pb-[calc(3.5rem+var(--edge-bottom))]">
       <header className="rise flex flex-col items-center gap-3">
         <Mark theme={theme} className="size-16" />
         <Wordmark className="h-7 w-auto text-ink" />

@@ -125,6 +125,26 @@
   --white-throated: light-dark(#a25c43, #ff9557);
   --black: light-dark(#2e2e2e, #cacaca);
 
+  /* What a phone keeps at the screen's edges: its bars, its camera, its gesture line. */
+  --edge-top: env(safe-area-inset-top, 0px);
+  --edge-bottom: env(safe-area-inset-bottom, 0px);
+  --edge-left: env(safe-area-inset-left, 0px);
+  --edge-right: env(safe-area-inset-right, 0px);
+
+  /* Where messages sit: over a phone's tabs, and over the bar that saves the settings. */
+  --toast-bottom: calc(1.5rem + var(--edge-bottom));
+  &:has(div[data-unsaved]) {
+    --toast-bottom: calc(5.5rem + var(--edge-bottom));
+  }
+  @media (width < 48rem) {
+    &:has(nav[aria-label='Main']) {
+      --toast-bottom: calc(4.25rem + max(0.75rem, var(--edge-bottom)));
+    }
+    &:has(div[data-unsaved]) {
+      --toast-bottom: calc(10.75rem + var(--edge-bottom));
+    }
+  }
+
   /* A tint shows far more on near white than on near black, so light surfaces take half. */
   --wash: calc(var(--tint) / 2);
 
@@ -304,6 +324,17 @@
     -webkit-font-smoothing: antialiased;
     font-variant-numeric: tabular-nums;
     letter-spacing: -0.006em;
+    padding-inline: var(--edge-left) var(--edge-right);
+  }
+
+  /* Keeps the page from being read through the status bar as it scrolls. */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0 0 auto;
+    z-index: 5;
+    height: var(--edge-top);
+    background-color: var(--color-ground);
   }
 
   ::selection {

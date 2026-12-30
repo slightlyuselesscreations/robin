@@ -45,6 +45,7 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { STATE_LABEL, type ServiceHealth, type State, type View, clockTime } from '@/lib/api'
+import { CATEGORIES } from '@/lib/categories'
 import { type Controls, type PageControls } from '@/lib/controls'
 import type { Status } from '@/lib/items'
 import { cn } from '@/lib/utils'
@@ -59,7 +60,7 @@ export function Page({ children }: { children: React.ReactNode }) {
 }
 
 /** The pages a phone's tabs open. Any other is under More, and goes back to it. */
-const TABBED = ['/', '/monitored', '/search', '/favourites', '/more']
+const TABBED = ['/', ...CATEGORIES.map((c) => c.to), '/more']
 
 /** Inside a page's toolbar, where a phone draws a `Segmented` as chips on a line that scrolls. */
 const InToolbar = createContext(false)
@@ -67,7 +68,7 @@ const InToolbar = createContext(false)
 /**
  * The icon and the title on one line with the search bar, then the page's toolbar: `children`,
  * its type and order, on the left and `options` on the right. A phone puts `options` beside the
- * title, and leaves searching to its own tab.
+ * title, and leaves searching to its own page.
  */
 export function PageHeader({
   title,
@@ -135,7 +136,7 @@ const InOptions = createContext(false)
 
 /** `Options` and its submenus fill the foot of a phone, placed by index.css. */
 const SHEET =
-  'sheet-menu max-md:w-screen max-md:max-w-none max-md:rounded-b-none max-md:rounded-t-2xl max-md:px-2.5 max-md:pt-3 max-md:pb-7 max-md:shadow-[0_0_0_100vmax_rgb(0_0_0/0.55)] max-md:[&_[role^=menuitem]]:min-h-12'
+  'sheet-menu max-md:w-screen max-md:max-w-none max-md:rounded-b-none max-md:rounded-t-2xl max-md:px-2.5 max-md:pt-3 max-md:pb-[max(1.75rem,calc(0.75rem+var(--edge-bottom)))] max-md:shadow-[0_0_0_100vmax_rgb(0_0_0/0.55)] max-md:[&_[role^=menuitem]]:min-h-12'
 
 /**
  * A page's display mode, then its filters, behind one button at the end of its toolbar. They

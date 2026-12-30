@@ -229,7 +229,11 @@ export default function App() {
               <ArrRemoveDialog />
               <FavouriteStopDialog />
             </SetupGate>
-            <Toaster position="bottom-right" />
+            <Toaster
+              position="bottom-right"
+              offset={{ bottom: 'var(--toast-bottom)' }}
+              mobileOffset={{ bottom: 'var(--toast-bottom)' }}
+            />
           </BrowserRouter>
         </AuthGate>
       </TooltipProvider>

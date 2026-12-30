@@ -1,12 +1,21 @@
 import { useQuery } from '@tanstack/react-query'
-import { ChevronRight, LogOut, type LucideIcon, Menu, ScrollText, Settings2 } from 'lucide-react'
+import {
+  ChevronRight,
+  Eye,
+  LogOut,
+  type LucideIcon,
+  Menu,
+  ScrollText,
+  Search,
+  Settings2,
+  Star,
+} from 'lucide-react'
 import { Link } from 'react-router-dom'
 
 import { Page, PageHeader } from '@/components/Page'
 import { UpdateNotice } from '@/components/UpdateNotice'
 import { useSignOut } from '@/hooks/use-sign-out'
 import { api } from '@/lib/api'
-import { CATEGORIES, useShown } from '@/lib/categories'
 import { useMonitoredCounts } from '@/lib/tracked'
 import { isoDay } from '@/lib/utils'
 
@@ -25,15 +34,15 @@ function RowBody({ icon: Icon, title, note }: { icon: LucideIcon; title: string;
   )
 }
 
-/** What the phone's tabs have no room for: each category, then what runs this instance. */
+/** What the phone's tabs have no room for: what spans the categories, then what runs this instance. */
 export function More() {
-  const shown = useShown()
   const counts = useMonitoredCounts()
   const signOut = useSignOut()
   const me = useQuery({ queryKey: ['me'], queryFn: api.me, staleTime: Infinity })
   const health = useQuery({ queryKey: ['health'], queryFn: () => api.health() })
   const logs = useQuery({ queryKey: ['logs'], queryFn: () => api.logs(0) })
 
+  const monitored = Object.values(counts).reduce((sum, n) => sum + n, 0)
   const faulty = Object.values(health.data ?? {}).filter((s) => s.state === 'faulty').length
   const today = isoDay(new Date())
   const errors = (logs.data ?? []).filter(
@@ -43,14 +52,20 @@ export function More() {
   return (
     <Page>
       <PageHeader title="More" icon={Menu} />
-      <div className="grid grid-cols-2 gap-3">
-        {CATEGORIES.filter((c) => shown(c.key)).map(({ key, to, label, icon: Icon }) => (
-          <Link key={key} to={to} className="rounded-card border border-line bg-surface p-4">
-            <Icon className="size-5 text-ink-dim" />
-            <span className="mt-2.5 block text-lg font-medium text-ink">{label}</span>
-            <span className="mt-1 block text-sm text-ink-dim">{counts[key] ?? 0} monitored</span>
-          </Link>
-        ))}
+      <div className="divide-y divide-line rounded-card border border-line bg-surface">
+        <Link to="/search" className={ROW}>
+          <RowBody icon={Search} title="Search" />
+        </Link>
+        <Link to="/monitored" className={ROW}>
+          <RowBody
+            icon={Eye}
+            title="Monitored"
+            note={monitored ? `${monitored} ${monitored === 1 ? 'title' : 'titles'}` : undefined}
+          />
+        </Link>
+        <Link to="/favourites" className={ROW}>
+          <RowBody icon={Star} title="Favourites" />
+        </Link>
       </div>
       <div className="divide-y divide-line rounded-card border border-line bg-surface">
         <Link to="/settings" className={ROW}>

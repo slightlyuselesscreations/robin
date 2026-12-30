@@ -138,7 +138,7 @@ export function Logs() {
           <div
             ref={box}
             onScroll={onScroll}
-            className="h-[calc(100dvh-10.25rem)] min-h-64 max-md:h-[calc(100dvh-14.5rem)] overflow-y-auto py-2 font-mono text-xs"
+            className="h-[calc(100dvh-10.25rem-var(--edge-top)-var(--edge-bottom))] min-h-64 max-md:h-[calc(100dvh-14.5rem-var(--edge-top)-var(--edge-bottom))] overflow-y-auto py-2 font-mono text-xs"
           >
             {shown.map((line) => (
               <div

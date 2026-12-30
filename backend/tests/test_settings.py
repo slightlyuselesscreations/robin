@@ -55,6 +55,39 @@ async def test_blank_secret_does_not_wipe_the_stored_one(client: AsyncClient) ->
     assert db.get_settings().prowlarr_api_key == "keep-me-around"
 
 
+async def test_removing_a_key_wipes_only_that_key(client: AsyncClient) -> None:
+    await client.put(
+        "/api/settings",
+        json={
+            "metron_token": "metron-key",
+            "tmdb_token": "tmdb-key",
+            "backup_passphrase": "a passphrase long enough",
+        },
+    )
+    await client.post(
+        "/api/comics/monitored",
+        json={
+            "id": "1",
+            "title": "Midnight Spider-Man #1",
+            "url": "https://metron.cloud/issue/1/",
+            "week": db.month_start().isoformat(),
+        },
+    )
+
+    # Neither is a key that can be removed, and neither changes anything.
+    assert (await client.delete("/api/settings/keys/unknown")).status_code == 404
+    assert (await client.delete("/api/settings/keys/backup_passphrase")).status_code == 404
+    assert db.get_settings().backup_passphrase == "a passphrase long enough"
+
+    resp = await client.delete("/api/settings/keys/metron_token")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["has_metron_token"] is False
+    assert body["comics_ready"] is False
+    assert body["has_tmdb_token"] is True, "another key stays"
+    assert len(db.rows("comics")) == 1, "the monitored comic stays"
+
+
 def test_a_new_column_is_added_to_an_existing_database() -> None:
     """The settings table gains columns over time, without a rebuild."""
     with db.conn() as c:
@@ -124,8 +157,8 @@ async def test_page_defaults_are_kept(client: AsyncClient) -> None:
 
 async def test_health_reports_what_is_not_set_up(client: AsyncClient) -> None:
     body = (await client.get("/api/settings/health", params={"refresh": True})).json()
-    assert body["suwayomi"] == {"state": "unset", "error": "", "until": None}
-    assert body["notify"] == {"state": "unset", "error": "", "until": None}
+    assert body["suwayomi"] == {"state": "unset", "error": "", "until": None, "since": None}
+    assert body["notify"] == {"state": "unset", "error": "", "until": None, "since": None}
 
 
 async def test_a_service_partly_set_says_what_it_still_needs(client: AsyncClient) -> None:
@@ -138,7 +171,8 @@ async def test_a_service_partly_set_says_what_it_still_needs(client: AsyncClient
         },
     )
     body = (await client.get("/api/settings/health", params={"refresh": True})).json()
-    assert body["prowlarr"] == {"state": "unset", "error": "Needs an API key", "until": None}
+    assert body["prowlarr"]["state"] == "unset"
+    assert body["prowlarr"]["error"] == "Needs an API key"
     assert body["suwayomi"]["error"] == "Needs a source ID and Metron"
     assert body["radarr"]["error"] == "Needs an API key and TMDB"
     assert body["sonarr"]["error"] == ""

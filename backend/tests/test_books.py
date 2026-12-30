@@ -197,8 +197,8 @@ async def test_a_wrong_token_is_reported_and_never_shown(
 ) -> None:
     await client.put("/api/settings", json={"hardcover_token": "wrong-token-value"})
     resp = await client.get("/api/books/discover")
-    assert resp.status_code == 502
-    assert "401" in resp.json()["detail"]
+    assert resp.status_code == 409
+    assert resp.json()["detail"].startswith("Hardcover refused the API key.")
     assert "wrong-token-value" not in str((await client.get("/api/settings")).json())
 
 

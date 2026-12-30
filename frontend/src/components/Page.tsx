@@ -7,6 +7,7 @@ import {
   LayoutGrid,
   List,
   type LucideIcon,
+  PowerOff,
   Radar,
   RotateCcw,
   Save,
@@ -44,7 +45,7 @@ import { Spinner } from '@/components/ui/spinner'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useIsMobile } from '@/hooks/use-mobile'
-import { STATE_LABEL, type ServiceHealth, type State, type View, clockTime } from '@/lib/api'
+import { STATE_LABEL, type ServiceHealth, type State, type View, pauseText } from '@/lib/api'
 import { CATEGORIES } from '@/lib/categories'
 import { type Controls, type PageControls } from '@/lib/controls'
 import type { Status } from '@/lib/items'
@@ -589,14 +590,15 @@ export function Field({
 
 /**
  * How one service is doing, in the same words for every service: Healthy, Faulty with the
- * error it gave, or Not set up.
+ * error it gave, Off, or Not set up.
  */
 export function HealthWord({ health }: { health: ServiceHealth }) {
-  if (health.state === 'unset') {
+  if (health.state === 'unset' || health.state === 'off') {
+    const Icon = health.state === 'off' ? PowerOff : CircleDashed
     return (
       <span className="flex min-w-0 items-start gap-1.5 text-sm text-ink-dim">
-        <CircleDashed className="mt-[3px] size-3.5 shrink-0" />
-        <span className="shrink-0">Not set up</span>
+        <Icon className="mt-[3px] size-3.5 shrink-0" />
+        <span className="shrink-0">{health.state === 'off' ? 'Off' : 'Not set up'}</span>
         {health.error ? (
           <span className="min-w-0 break-words text-ink-dim">{health.error}</span>
         ) : null}
@@ -612,7 +614,7 @@ export function HealthWord({ health }: { health: ServiceHealth }) {
       </span>
       {health.error ? (
         <span className="min-w-0 break-words text-ink-dim">
-          {health.until ? `${health.error}, paused until ${clockTime(health.until)}` : health.error}
+          {health.until ? pauseText(health.error, health.until, health.since) : health.error}
         </span>
       ) : null}
     </span>

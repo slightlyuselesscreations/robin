@@ -29,8 +29,11 @@ PC_GAME_CATEGORIES = (4050,)
 def _config() -> tuple[str, dict[str, str]]:
     settings = db.get_settings()
     if not settings.prowlarr_ready:
-        raise upstream.NotConfigured(
-            "Prowlarr is not configured. Add its URL and API key in Settings."
+        raise upstream.not_ready(
+            settings.prowlarr_on,
+            "Prowlarr",
+            "Games",
+            "Prowlarr is not configured. Add its URL and API key in Settings.",
         )
     return settings.prowlarr_url, {"X-Api-Key": settings.prowlarr_api_key}
 

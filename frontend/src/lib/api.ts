@@ -235,6 +235,16 @@ export type Settings = {
   screen_favourites_monitor: boolean
   books_favourites_monitor: boolean
   comics_favourites_monitor: boolean
+  /** Whether each service is used. One that is off keeps its key and address. */
+  igdb_on: boolean
+  metron_on: boolean
+  tmdb_on: boolean
+  hardcover_on: boolean
+  prowlarr_on: boolean
+  qbittorrent_on: boolean
+  radarr_on: boolean
+  sonarr_on: boolean
+  suwayomi_on: boolean
   igdb_ready: boolean
   comics_ready: boolean
   prowlarr_ready: boolean
@@ -553,10 +563,12 @@ export type Check = { ok: boolean; detail: string }
 
 /** One service, asked directly. `error` says why when it is faulty. */
 export type ServiceHealth = {
-  state: 'healthy' | 'faulty' | 'unset'
+  state: 'healthy' | 'faulty' | 'unset' | 'off'
   error: string
   /** When a data source Robin paused is asked again, while it is paused. */
   until: string | null
+  /** Since when it has not answered, while that is why it is paused. */
+  since: string | null
 }
 
 export type Health = {
@@ -684,7 +696,7 @@ type TotpSetup = { secret: string; uri: string; qr: string }
 /** Fired when a session has ended under a running app. The gate listens for it. */
 export const SIGNED_OUT = 'robin:signed-out'
 
-/** A data source asked Robin to slow down. The event's detail is a `Paused`. */
+/** Robin is not asking a data source for now. The event's detail is a `Paused`. */
 export const PAUSED = 'robin:paused'
 
 export type Paused = { source: string; until: string; message: string }
@@ -699,6 +711,12 @@ export function clockTime(iso: string): string {
     minute: '2-digit',
   })
 }
+
+/** Why a source is paused, and when it is asked again. */
+export const pauseText = (error: string, until: string, since?: string | null) =>
+  since
+    ? `${error} since ${clockTime(since)}, next try at ${clockTime(until)}`
+    : `${error}, paused until ${clockTime(until)}`
 
 /** Drop everything the session could read, then ask the backend which screen applies. */
 export function signedOut(client: QueryClient) {
@@ -727,7 +745,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
       if (typeof body?.detail === 'string') detail = body.detail
       // A paused source says until when, and the app says it once wherever you are.
       if (resp.status === 429 && typeof body?.paused_until === 'string') {
-        detail = `${detail}, paused until ${clockTime(body.paused_until)}`
+        detail = pauseText(detail, body.paused_until, body.silent_since)
         const paused: Paused = { source: body.source, until: body.paused_until, message: detail }
         window.dispatchEvent(new CustomEvent(PAUSED, { detail: paused }))
       }
@@ -1121,6 +1139,8 @@ export const api = {
       prowlarr_api_key?: string
     },
   ) => request<Settings>('/api/settings', { method: 'PUT', body: JSON.stringify(patch) }),
+  removeKey: (name: string) =>
+    request<Settings>(`/api/settings/keys/${name}`, { method: 'DELETE' }),
   health: (refresh = false) =>
     request<Health>(`/api/settings/health${refresh ? '?refresh=true' : ''}`),
   testNotify: (destinations: Destination[], category: Category | null = null) =>

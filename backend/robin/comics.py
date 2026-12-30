@@ -187,7 +187,12 @@ def client() -> httpx.AsyncClient:
     """The only way anything reaches Metron. Every request then goes through `_get`."""
     settings = db.get_settings()
     if not settings.comics_ready:
-        raise upstream.NotConfigured("Comics needs a Metron API key. Add it in Settings.")
+        raise upstream.not_ready(
+            settings.metron_on,
+            "Metron",
+            "Comics",
+            "Comics needs a Metron API key. Add it in Settings.",
+        )
     return httpx.AsyncClient(
         base_url=API,
         headers={"User-Agent": USER_AGENT, "Authorization": f"Bearer {settings.metron_key}"},
@@ -211,8 +216,7 @@ async def _get(http: httpx.AsyncClient, path: str, **params: str | int) -> dict[
     if db.STALE.get() is not None:
         _pages_waiting += 1
         try:
-            async with upstream.slot("metron"):
-                resp = await http.get(path, params=params)
+            resp = await upstream.ask("metron", lambda: http.get(path, params=params))
         finally:
             _pages_waiting -= 1
     else:
@@ -221,12 +225,9 @@ async def _get(http: httpx.AsyncClient, path: str, **params: str | int) -> dict[
                 await asyncio.sleep(0.5)
             limit = upstream.LIMITS["metron"]
             _behind_next = time.monotonic() + 2 * limit.per / limit.rate
-            async with upstream.slot("metron"):
-                resp = await http.get(path, params=params)
+            resp = await upstream.ask("metron", lambda: http.get(path, params=params))
     if resp.status_code == 404:
         return None
-    if resp.status_code >= 400:
-        upstream.observe("metron", resp.status_code, resp.headers.get("retry-after"))
     resp.raise_for_status()
     body: dict[str, Any] = resp.json()
     return body

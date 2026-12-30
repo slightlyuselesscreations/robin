@@ -137,6 +137,16 @@ CREATE TABLE IF NOT EXISTS settings (
     books_quiet_json         TEXT NOT NULL DEFAULT '[]',
     -- Where notifications go, each {"id", "service", "values", "places"}.
     notify_destinations_json TEXT NOT NULL DEFAULT '[]',
+    -- Whether each service is used. One that is off keeps its key and address.
+    igdb_on                  INTEGER NOT NULL DEFAULT 1,
+    metron_on                INTEGER NOT NULL DEFAULT 1,
+    tmdb_on                  INTEGER NOT NULL DEFAULT 1,
+    hardcover_on             INTEGER NOT NULL DEFAULT 1,
+    prowlarr_on              INTEGER NOT NULL DEFAULT 1,
+    qbittorrent_on           INTEGER NOT NULL DEFAULT 1,
+    radarr_on                INTEGER NOT NULL DEFAULT 1,
+    sonarr_on                INTEGER NOT NULL DEFAULT 1,
+    suwayomi_on              INTEGER NOT NULL DEFAULT 1,
     -- Whether each category sends notifications.
     games_notify             INTEGER NOT NULL DEFAULT 1,
     comics_notify            INTEGER NOT NULL DEFAULT 1,

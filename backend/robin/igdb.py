@@ -134,21 +134,20 @@ async def close() -> None:
         _client = None
 
 
-async def _post(url: str, **kwargs: Any) -> httpx.Response:
-    async with upstream.slot("igdb"):
-        try:
-            resp = await client().post(url, **kwargs)
-        except httpx.HTTPError as exc:
-            raise upstream.UpstreamError(f"Could not reach IGDB: {exc}") from exc
-        if resp.status_code >= 400:
-            upstream.observe("igdb", resp.status_code, resp.headers.get("retry-after"))
-        return resp
+async def _post(url: str, refused: frozenset[int] = frozenset(), **kwargs: Any) -> httpx.Response:
+    try:
+        return await upstream.ask("igdb", lambda: client().post(url, **kwargs), refused)
+    except httpx.HTTPError as exc:
+        raise upstream.UpstreamError(f"Could not reach IGDB: {exc}") from exc
 
 
 async def _access_token(settings: db.Settings) -> str:
     if not settings.igdb_ready:
-        raise upstream.NotConfigured(
-            "Games is off. Add a Twitch client id and secret in Settings, Games."
+        raise upstream.not_ready(
+            settings.igdb_on,
+            "IGDB",
+            "Games",
+            "Games is off. Add a Twitch client id and secret in Settings, Games.",
         )
     cached = db.cache_get(TOKEN_CACHE_KEY)
     if isinstance(cached, str):
@@ -156,6 +155,8 @@ async def _access_token(settings: db.Settings) -> str:
 
     resp = await _post(
         TOKEN_URL,
+        # Twitch answers a wrong id with a 400 and a wrong secret with a 403.
+        refused=frozenset({400, 401, 403}),
         params={
             "client_id": settings.twitch_client_id,
             "client_secret": settings.twitch_client_secret,

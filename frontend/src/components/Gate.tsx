@@ -20,7 +20,7 @@ export function Gate({
   title: string
   icon: LucideIcon
   ready: (settings: Settings) => boolean
-  off: string
+  off: (settings: Settings) => string
   children: React.ReactNode
 }) {
   const { data } = useSettings()
@@ -29,7 +29,7 @@ export function Gate({
   return (
     <Page>
       <PageHeader title={title} icon={icon} />
-      <Notice>{say(off)}</Notice>
+      <Notice>{say(off(data))}</Notice>
     </Page>
   )
 }

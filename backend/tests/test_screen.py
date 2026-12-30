@@ -328,8 +328,8 @@ async def test_a_wrong_token_is_reported_and_never_shown(
 ) -> None:
     await client.put("/api/settings", json={"tmdb_token": "wrong-token-value"})
     resp = await client.get("/api/screens/movie/discover")
-    assert resp.status_code == 502
-    assert resp.json()["detail"] == "TMDB rejected the API key"
+    assert resp.status_code == 409
+    assert resp.json()["detail"].startswith("TMDB refused the API key.")
     assert "wrong-token-value" not in str((await client.get("/api/settings")).json())
 
 

@@ -427,6 +427,14 @@ LABELS: dict[db.Category, str] = {
     "books": "Books",
 }
 
+# The category each source with a key serves.
+SOURCE_CATEGORY: dict[upstream.Source, db.Category] = {
+    "igdb": "games",
+    "metron": "comics",
+    "tmdb": "screens",
+    "hardcover": "books",
+}
+
 
 def digest(rows: list[dict[str, Any]]) -> str:
     """Every notice kept, oldest first: its title and its text."""
@@ -466,6 +474,35 @@ async def send_held(now: datetime | None = None) -> int:
         for row in rows:
             db.sent_notice(category, [db.Notified(*i) for i in json.loads(row["items_json"])])
         db.drop_held([int(r["id"]) for r in rows])
+        sent += 1
+    return sent
+
+
+async def tell_refused_keys(now: datetime | None = None) -> int:
+    """Tell once of each source that refused its key, which stops everything it serves, whether
+    or not its category sends notices. Waits for the category's quiet hours to end. Returns how
+    many were sent."""
+    settings = db.get_settings()
+    if not settings.notify_ready:
+        return 0
+    sent = 0
+    for source, refusal in upstream.untold_refusals():
+        category = SOURCE_CATEGORY[source]
+        quiet = settings.channel(category).quiet
+        if not settings.source_ready(category) or held_until(quiet, now or notices.local_now()):
+            continue
+        name = upstream.LIMITS[source].name
+        try:
+            await deliver(
+                settings.notify_destinations,
+                category,
+                title=f"{LABELS[category]} stopped: {name} refused the key",
+                message=str(refusal),
+            )
+        except NotifyError as exc:
+            log.warning("notify: could not tell of %s: %s", name, exc)
+            continue
+        upstream.told_refusal(source)
         sent += 1
     return sent
 
@@ -636,9 +673,9 @@ async def watch(*checks: Callable[[], Awaitable[int]], every: int = CHECK_INTERV
         for check in checks:
             try:
                 await check()
-            except upstream.RateLimited as exc:
-                # The pause was logged when it began. The check runs again on the next pass.
-                log.info("notify: %s waits, %s until %s", check.__name__, exc, exc.until)
+            except (upstream.RateLimited, upstream.NotConfigured) as exc:
+                # Logged when it began, or the user's choice. It runs again on the next pass.
+                log.info("notify: %s waits, %s", check.__name__, exc)
             except Exception:  # noqa: BLE001
                 # A loop that dies takes every future notification with it.
                 log.exception("notify: %s failed", check.__name__)

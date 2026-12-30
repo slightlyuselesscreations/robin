@@ -165,7 +165,13 @@ CHECKS = (
 
 # What runs every RSS sync interval rather than hourly, the same guarantee as CHECKS. What
 # quiet hours kept goes out within one of them ending.
-FREQUENT = (grabs.rss_sync, grabs.track_downloads, suwayomi.sync_library, notify.send_held)
+FREQUENT = (
+    grabs.rss_sync,
+    grabs.track_downloads,
+    suwayomi.sync_library,
+    notify.send_held,
+    notify.tell_refused_keys,
+)
 
 
 @asynccontextmanager
@@ -231,7 +237,12 @@ async def upstream_failed(_: Request, exc: Exception) -> JSONResponse:
     if isinstance(exc, RateLimited):
         wait = max(1, math.ceil((exc.until - datetime.now(UTC)).total_seconds()))
         return JSONResponse(
-            {"detail": detail, "source": exc.name, "paused_until": exc.until.isoformat()},
+            {
+                "detail": detail,
+                "source": exc.name,
+                "paused_until": exc.until.isoformat(),
+                "silent_since": exc.since.isoformat() if exc.since else None,
+            },
             status_code=429,
             headers={"Retry-After": str(wait)},
         )

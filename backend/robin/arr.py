@@ -42,14 +42,21 @@ def app_for(kind: str) -> App:
     return "radarr" if kind == "movie" else "sonarr"
 
 
+def _unset(settings: db.Settings, app: App) -> upstream.NotConfigured:
+    on = settings.radarr_on if app == "radarr" else settings.sonarr_on
+    return upstream.not_ready(
+        settings.tmdb_on and on,
+        NAMES[app] if settings.tmdb_on else "TMDB",
+        "Screens",
+        f"{NAMES[app]} is not configured. Add its URL and API key, and TMDB, in Settings, Screens.",
+    )
+
+
 async def _request(
     settings: db.Settings, app: App, method: str, path: str, **kwargs: Any
 ) -> httpx.Response:
     if not ready(settings, app):
-        raise upstream.NotConfigured(
-            f"{NAMES[app]} is not configured. Add its URL and API key, and TMDB, in Settings,"
-            " Screens."
-        )
+        raise _unset(settings, app)
     url, key = (
         (settings.radarr_url, settings.radarr_api_key)
         if app == "radarr"
@@ -329,7 +336,7 @@ async def remove(settings: db.Settings, kind: str, tmdb_id: int, delete_files: b
     never excluded from a later add. False when the app does not hold it."""
     app = app_for(kind)
     if not ready(settings, app):
-        raise upstream.NotConfigured(f"{NAMES[app]} is not configured.")
+        raise _unset(settings, app)
     key = f"{kind}-{tmdb_id}"
     held = next((h for h in await holdings(settings) if h["key"] == key), None)
     if held is None:

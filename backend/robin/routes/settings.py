@@ -21,6 +21,7 @@ from robin import (
     qbittorrent,
     suwayomi,
     tmdb,
+    upstream,
 )
 from robin.upstream import RateLimited, UpstreamError
 
@@ -104,6 +105,15 @@ class SettingsOut(BaseModel):
     page_defaults: dict[str, dict[str, str]]
     theme: db.Theme
     scheme: db.Scheme
+    igdb_on: bool
+    metron_on: bool
+    tmdb_on: bool
+    hardcover_on: bool
+    prowlarr_on: bool
+    qbittorrent_on: bool
+    radarr_on: bool
+    sonarr_on: bool
+    suwayomi_on: bool
     suwayomi_url: str
     suwayomi_source_id: str
     suwayomi_add: bool
@@ -196,6 +206,15 @@ class SettingsPatch(BaseModel):
     page_defaults: dict[Name, dict[Name, Name]] | None = Field(default=None, max_length=20)
     theme: db.Theme | None = None
     scheme: db.Scheme | None = None
+    igdb_on: bool | None = None
+    metron_on: bool | None = None
+    tmdb_on: bool | None = None
+    hardcover_on: bool | None = None
+    prowlarr_on: bool | None = None
+    qbittorrent_on: bool | None = None
+    radarr_on: bool | None = None
+    sonarr_on: bool | None = None
+    suwayomi_on: bool | None = None
     suwayomi_url: str | None = None
     suwayomi_source_id: str | None = Field(default=None, pattern=r"^-?\d*$")
     suwayomi_add: bool | None = None
@@ -307,7 +326,32 @@ def read_settings() -> SettingsOut:
 
 # What decides which release a game takes, so a change to one searches again for every waiting
 # game that is out, in case a release passed over before is taken now.
-GRAB_FIELDS = ("freeleech_only", "prowlarr_indexer_ids", "p2p_groups", "prowlarr_url")
+GRAB_FIELDS = (
+    "freeleech_only",
+    "prowlarr_indexer_ids",
+    "p2p_groups",
+    "prowlarr_url",
+    "prowlarr_on",
+)
+
+# The settings a source's key is made of. One saved again counts, so the same key can be tried
+# once more.
+KEY_FIELDS: dict[str, upstream.Source] = {
+    "twitch_client_id": "igdb",
+    "twitch_client_secret": "igdb",
+    "tmdb_token": "tmdb",
+    "hardcover_token": "hardcover",
+    "metron_token": "metron",
+}
+
+
+def _key_changed(name: str) -> None:
+    source = KEY_FIELDS.get(name)
+    if source is not None:
+        upstream.new_key(source)
+    if source == "igdb":
+        # The token was made with the old one.
+        db.cache_drop(igdb.TOKEN_CACHE_KEY)
 
 
 @router.put("")
@@ -331,9 +375,33 @@ async def write_settings(patch: SettingsPatch, background: BackgroundTasks) -> S
         fields["notify_destinations"] = _destinations(patch.notify_destinations, stored)
     db.save_settings(fields, clear=moved)
     saved = db.get_settings()
+    # The client id comes with every save of the form, a secret only when one was typed.
+    keys = [
+        name
+        for name in KEY_FIELDS
+        if fields.get(name)
+        and (name in db.SECRET_FIELDS or getattr(saved, name) != getattr(stored, name))
+    ]
+    for name in keys:
+        _key_changed(name)
+    switches = [name for name in SettingsOut.model_fields if name.endswith("_on")]
+    if keys or any(getattr(saved, name) != getattr(stored, name) for name in switches):
+        db.cache_drop(HEALTH_CACHE_KEY)
     if any(getattr(saved, name) != getattr(stored, name) for name in GRAB_FIELDS):
         background.add_task(grabs.search_waiting)
     return _to_out(saved)
+
+
+@router.delete("/keys/{name}")
+def remove_key(name: str) -> SettingsOut:
+    """One stored key wiped, nothing else: what is monitored, the favourites and the addresses
+    stay. Removing a key that is not set answers the same."""
+    if name not in db.SECRET_FIELDS or name == "backup_passphrase":
+        raise HTTPException(status_code=404, detail=f"Unknown key {name}")
+    db.save_settings({}, clear=(name,))
+    _key_changed(name)
+    db.cache_drop(HEALTH_CACHE_KEY)
+    return _to_out(db.get_settings())
 
 
 class ConnectionCheck(BaseModel):
@@ -342,13 +410,15 @@ class ConnectionCheck(BaseModel):
 
 
 class ServiceHealth(BaseModel):
-    """One service, in the same three words for every one of them."""
+    """One service, in the same four words for every one of them."""
 
-    state: Literal["healthy", "faulty", "unset"]
+    state: Literal["healthy", "faulty", "unset", "off"]
     # Why it is faulty, as the service or the network put it. Empty otherwise.
     error: str = ""
     # When a data source Robin paused is asked again, while it is paused.
     until: str | None = None
+    # Since when it has not answered, while that is why it is paused.
+    since: str | None = None
 
 
 class Health(BaseModel):
@@ -366,7 +436,7 @@ class Health(BaseModel):
     backups: ServiceHealth
 
 
-HEALTH_CACHE_KEY = "health:v13"
+HEALTH_CACHE_KEY = "health:v14"
 # Home reads it on every visit. A minute keeps it current without asking five servers each time.
 HEALTH_TTL = 15 * 60
 
@@ -382,18 +452,33 @@ def _missing(own: dict[str, object], needs: dict[str, bool] | None = None) -> st
 
 
 async def _check(
-    ready: bool, probe: Coroutine[Any, Any, object], missing: str = ""
+    ready: bool,
+    probe: Coroutine[Any, Any, object],
+    missing: str = "",
+    *,
+    on: bool = True,
+    needs: tuple[str, bool] | None = None,
 ) -> ServiceHealth:
     """Run one probe against the service's own server. One never started is closed instead,
-    saying what it still needs when it is partly set."""
+    saying what it still needs when it is partly set. `on` is its switch, and `needs` the source
+    it works through and that one's switch."""
     if not ready:
         probe.close()
+        if not on:
+            return ServiceHealth(state="off")
+        if needs is not None and not needs[1] and missing:
+            return ServiceHealth(state="off", error=f"{needs[0]} is off")
         return ServiceHealth(state="unset", error=missing)
     try:
         await probe
     except RateLimited as exc:
         # A paused source is not asked, the probe fails before it leaves.
-        return ServiceHealth(state="faulty", error=str(exc), until=exc.until.isoformat())
+        return ServiceHealth(
+            state="faulty",
+            error=str(exc),
+            until=exc.until.isoformat(),
+            since=exc.since.isoformat() if exc.since else None,
+        )
     except (UpstreamError, httpx.HTTPError, ValueError) as exc:
         return ServiceHealth(state="faulty", error=str(exc) or type(exc).__name__)
     return ServiceHealth(state="healthy")
@@ -401,8 +486,10 @@ async def _check(
 
 @router.get("/health")
 async def health(refresh: bool = False) -> Health:
-    """Every upstream, asked directly. `refresh` skips what is kept."""
+    """Every upstream, asked directly. `refresh` skips what is kept, and asks a source that has
+    not answered at once rather than when its pause ends."""
     if refresh:
+        upstream.try_now()
         report = await _probe()
         db.cache_put(HEALTH_CACHE_KEY, report, HEALTH_TTL)
     else:
@@ -428,19 +515,22 @@ async def _probe() -> dict[str, Any]:
         notify_h,
         backups_h,
     ) = await asyncio.gather(
-        _check(settings.igdb_ready, igdb.query("games", "fields id; limit 1;")),
-        _check(settings.tmdb_ready, tmdb.ping(settings)),
-        _check(settings.hardcover_ready, hardcover.ping(settings)),
-        _check(settings.comics_ready, comics.ping()),
+        _check(
+            settings.igdb_ready, igdb.query("games", "fields id; limit 1;"), on=settings.igdb_on
+        ),
+        _check(settings.tmdb_ready, tmdb.ping(settings), on=settings.tmdb_on),
+        _check(settings.hardcover_ready, hardcover.ping(settings), on=settings.hardcover_on),
+        _check(settings.comics_ready, comics.ping(), on=settings.metron_on),
         _check(
             settings.prowlarr_ready,
             prowlarr.ping(),
             _missing(
                 {"an address": settings.prowlarr_url, "an API key": settings.prowlarr_api_key}
             ),
+            on=settings.prowlarr_on,
         ),
         # PreDB is only asked once Prowlarr finds something to grab.
-        _check(settings.prowlarr_ready, predb.pres("Robin", "RUNE")),
+        _check(settings.prowlarr_ready, predb.pres("Robin", "RUNE"), on=settings.prowlarr_on),
         _check(
             settings.suwayomi_ready,
             suwayomi.source_name(settings),
@@ -448,8 +538,14 @@ async def _probe() -> dict[str, Any]:
                 {"an address": settings.suwayomi_url, "a source ID": settings.suwayomi_source_id},
                 {"Metron": settings.comics_ready},
             ),
+            on=settings.suwayomi_on,
+            needs=("Metron", settings.metron_on),
         ),
-        _check(settings.qbittorrent_ready, qbittorrent.version(settings)),
+        _check(
+            settings.qbittorrent_ready,
+            qbittorrent.version(settings),
+            on=settings.qbittorrent_on,
+        ),
         _check(
             settings.radarr_ready,
             arr.status(settings, "radarr"),
@@ -457,6 +553,8 @@ async def _probe() -> dict[str, Any]:
                 {"an address": settings.radarr_url, "an API key": settings.radarr_api_key},
                 {"TMDB": settings.tmdb_ready},
             ),
+            on=settings.radarr_on,
+            needs=("TMDB", settings.tmdb_on),
         ),
         _check(
             settings.sonarr_ready,
@@ -465,6 +563,8 @@ async def _probe() -> dict[str, Any]:
                 {"an address": settings.sonarr_url, "an API key": settings.sonarr_api_key},
                 {"TMDB": settings.tmdb_ready},
             ),
+            on=settings.sonarr_on,
+            needs=("TMDB", settings.tmdb_on),
         ),
         _check(settings.notify_ready, notify.health(settings)),
         _check(settings.backups_ready, backups.health()),

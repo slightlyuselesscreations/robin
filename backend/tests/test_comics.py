@@ -209,6 +209,61 @@ async def test_a_refusal_pauses_metron_and_nothing_asks_it_until_the_pause_ends(
     assert len(fake.asked) == 1, "nothing reaches Metron while it is paused"
 
 
+async def test_a_metron_that_does_not_answer_is_paused_as_a_refusal_pauses_it(
+    client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    asked: list[httpx.Request] = []
+
+    def silent(request: httpx.Request) -> httpx.Response:
+        asked.append(request)
+        raise httpx.ConnectTimeout("timed out", request=request)
+
+    stub_http(monkeypatch, silent)
+
+    resp = await client.get("/api/comics/issues")
+    assert resp.status_code == 429
+    assert resp.json()["detail"] == "Metron has not answered"
+    assert resp.json()["paused_until"]
+    wait = (datetime.fromisoformat(resp.json()["paused_until"]) - datetime.now(UTC)).total_seconds()
+    assert wait == pytest.approx(upstream.LIMITS["metron"].first_pause, abs=5)
+    assert len(asked) == 1
+
+    # While it is paused nothing reaches Metron, and it says the same.
+    again = await client.get("/api/comics/issues")
+    assert again.status_code == 429
+    assert again.json()["detail"] == "Metron has not answered"
+    assert len(asked) == 1
+
+    # The pause has passed and Metron does not answer again: the pause doubles.
+    held = db.cache_get("limit:v1:metron")
+    assert isinstance(held, dict)
+    held["until"] = (datetime.now(UTC) - timedelta(seconds=1)).isoformat()
+    db.cache_put("limit:v1:metron", held, 600)
+    twice = await client.get("/api/comics/issues")
+    assert twice.status_code == 429
+    assert twice.json()["detail"] == "Metron has not answered"
+    longer = (
+        datetime.fromisoformat(twice.json()["paused_until"]) - datetime.now(UTC)
+    ).total_seconds()
+    assert longer == pytest.approx(upstream.LIMITS["metron"].first_pause * 2, abs=5)
+
+
+async def test_a_refused_connection_is_an_error_and_starts_no_pause(
+    client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    asked: list[httpx.Request] = []
+
+    def refused(request: httpx.Request) -> httpx.Response:
+        asked.append(request)
+        raise httpx.ConnectError("Connection refused", request=request)
+
+    stub_http(monkeypatch, refused)
+    resp = await client.get("/api/comics/issues")
+    assert resp.status_code == 502
+    assert upstream.paused_until("metron") is None
+    assert len(asked) == 1
+
+
 async def test_the_current_week_and_two_ahead_are_listed_and_no_issue_is_read(
     client: AsyncClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:

@@ -59,9 +59,18 @@ def image(path: str | None, size: str) -> str | None:
     return f"{IMAGES}/{size}{path}" if path else None
 
 
+def _unset(settings: db.Settings) -> upstream.NotConfigured:
+    return upstream.not_ready(
+        settings.tmdb_on,
+        "TMDB",
+        "Screens",
+        "Screens is off. Add a TMDB key in Settings, Screens.",
+    )
+
+
 async def _get(settings: db.Settings, path: str, params: dict[str, Any] | None = None) -> Any:
     if not settings.tmdb_ready:
-        raise upstream.NotConfigured("Screens is off. Add a TMDB key in Settings, Screens.")
+        raise _unset(settings)
     query = {"language": settings.tmdb_language, **(params or {})}
     headers = {}
     if settings.tmdb_token.startswith("eyJ"):
@@ -676,7 +685,7 @@ async def networks(settings: db.Settings) -> list[dict[str, Any]]:
         return [{"id": r["id"], "name": r["name"]} for r in rows if r.get("name")]
 
     if not settings.tmdb_ready:
-        raise upstream.NotConfigured("Screens is off. Add a TMDB key in Settings, Screens.")
+        raise _unset(settings)
     found: list[dict[str, Any]] = await db.remember("tmdb:v1:networks", REFERENCE_TTL, fetch)
     return found
 

@@ -14,7 +14,7 @@ type CategoryInfo = {
   /** Whether its data source is set. A category is shown nowhere until it is. */
   ready: (settings: Settings) => boolean
   /** What its pages say while it is not, through `say`. */
-  off: string
+  off: (settings: Settings) => string
 }
 
 /** Every category, in the order the menu and every overview show them. */
@@ -26,7 +26,10 @@ export const CATEGORIES: CategoryInfo[] = [
     to: '/games',
     settings: '/settings/games',
     ready: (s) => s.igdb_ready,
-    off: 'Games needs IGDB. Add a Twitch client id and secret in {settings-games}.',
+    off: (s) =>
+      s.igdb_on
+        ? 'Games needs IGDB. Add a Twitch client id and secret in {settings-games}.'
+        : 'Games is off. Turn on IGDB in {settings-games}.',
   },
   {
     key: 'comics',
@@ -35,7 +38,10 @@ export const CATEGORIES: CategoryInfo[] = [
     to: '/comics',
     settings: '/settings/comics',
     ready: (s) => s.comics_ready,
-    off: 'Comics needs a Metron API key. Add it in {settings-comics}.',
+    off: (s) =>
+      s.metron_on
+        ? 'Comics needs a Metron API key. Add it in {settings-comics}.'
+        : 'Comics is off. Turn on Metron in {settings-comics}.',
   },
   {
     key: 'screens',
@@ -44,7 +50,10 @@ export const CATEGORIES: CategoryInfo[] = [
     to: '/screens',
     settings: '/settings/screens',
     ready: (s) => s.tmdb_ready,
-    off: 'Screens needs a TMDB key. Add it in {settings-screens}.',
+    off: (s) =>
+      s.tmdb_on
+        ? 'Screens needs a TMDB key. Add it in {settings-screens}.'
+        : 'Screens is off. Turn on TMDB in {settings-screens}.',
   },
   {
     key: 'books',
@@ -53,7 +62,10 @@ export const CATEGORIES: CategoryInfo[] = [
     to: '/books',
     settings: '/settings/books',
     ready: (s) => s.hardcover_ready,
-    off: 'Books needs a Hardcover API key. Add it in {settings-books}.',
+    off: (s) =>
+      s.hardcover_on
+        ? 'Books needs a Hardcover API key. Add it in {settings-books}.'
+        : 'Books is off. Turn on Hardcover in {settings-books}.',
   },
 ]
 

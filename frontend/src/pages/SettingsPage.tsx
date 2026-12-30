@@ -14,6 +14,7 @@ import {
   Film,
   Fingerprint,
   Gamepad2,
+  KeyRound,
   Library,
   LibraryBig,
   Eye,
@@ -326,7 +327,11 @@ export function SettingsPage() {
       {/* Clipped at the page's own edges: a section sliding in must not widen a phone's page. */}
       <div className="-mx-4 grid max-w-400 items-start gap-4 overflow-x-clip px-4 md:-mx-6 md:px-6 lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-6">
         <SectionMenu current={slug} stored={settings.data} />
-        {settings.data && category && !settings.data[SOURCES[category].ready] ? (
+        {/* Switched off is not unset: its section stays, to turn it on again. */}
+        {settings.data &&
+        category &&
+        settings.data[SOURCES[category].on] &&
+        !settings.data[SOURCES[category].ready] ? (
           <div className="flex min-w-0 flex-col items-center pt-6">
             <StepFrame
               key={slug}
@@ -544,9 +549,84 @@ type Secret =
   | 'sonarr_api_key'
   | 'backup_passphrase'
 
+/** Each service's switch, and what turning it off does. */
+const USE = {
+  igdb: { label: 'Use IGDB', help: 'Off hides Games and stops its notifications.' },
+  metron: {
+    label: 'Use Metron',
+    help: 'Off hides Comics and stops its notifications. Suwayomi stops too.',
+  },
+  tmdb: {
+    label: 'Use TMDB',
+    help: 'Off hides Screens and stops its notifications. Radarr and Sonarr stop too.',
+  },
+  hardcover: { label: 'Use Hardcover', help: 'Off hides Books and stops its notifications.' },
+  prowlarr: { label: 'Use Prowlarr', help: 'Off stops searching for and grabbing games.' },
+  qbittorrent: {
+    label: 'Use qBittorrent',
+    help: "Off sends grabs to Prowlarr's own download client, and Robin does not follow them.",
+  },
+  radarr: { label: 'Use Radarr', help: 'Off adds nothing to Radarr and reads nothing from it.' },
+  sonarr: { label: 'Use Sonarr', help: 'Off adds nothing to Sonarr and reads nothing from it.' },
+  suwayomi: {
+    label: 'Use Suwayomi',
+    help: 'Off adds nothing to Suwayomi and reads nothing from it.',
+  },
+} as const
+
+/** The switch a service's panel starts with. Setup, where a service is first set, has none. */
+function UseSwitch({ service, form, setForm }: TabProps & { service: keyof typeof USE }) {
+  if (!useContext(InRows)) return null
+  const name = `${service}_on` as const
+  return (
+    <Toggle
+      id={`${service}-on`}
+      {...USE[service]}
+      on={form[name] ?? true}
+      onChange={(on) => setForm({ ...form, [name]: on })}
+    />
+  )
+}
+
+/** What removing each key does, as the dialog that asks before one goes says it. */
+const REMOVE = {
+  twitch_client_secret: {
+    label: 'Twitch client secret',
+    line: 'Games is hidden and its notifications stop. What you monitor and your favourites stay.',
+  },
+  metron_token: {
+    label: 'Metron API key',
+    line: 'Comics is hidden and its notifications stop. Suwayomi stops too. What you monitor and your favourites stay.',
+  },
+  tmdb_token: {
+    label: 'TMDB API key',
+    line: 'Screens is hidden and its notifications stop. Radarr and Sonarr stop too. What you monitor and your favourites stay.',
+  },
+  hardcover_token: {
+    label: 'Hardcover API key',
+    line: 'Books is hidden and its notifications stop. What you monitor and your favourites stay.',
+  },
+  prowlarr_api_key: {
+    label: 'Prowlarr API key',
+    line: 'Robin stops searching Prowlarr.',
+  },
+  qbittorrent_api_key: {
+    label: 'qBittorrent API key',
+    line: 'Robin reaches qBittorrent without a key.',
+  },
+  radarr_api_key: {
+    label: 'Radarr API key',
+    line: 'Robin stops using Radarr. Nothing in Radarr changes.',
+  },
+  sonarr_api_key: {
+    label: 'Sonarr API key',
+    line: 'Robin stops using Sonarr. Nothing in Sonarr changes.',
+  },
+} as const satisfies Record<Exclude<Secret, 'backup_passphrase'>, { label: string; line: string }>
+
 /**
  * A key Robin keeps and never shows again. Saved once it is, otherwise `hint` says where to
- * get one. Typing replaces it, leaving it empty keeps what is saved.
+ * get one. Typing replaces it, leaving it empty keeps what is saved. Remove deletes it.
  */
 function SecretField({
   name,
@@ -565,18 +645,79 @@ function SecretField({
   stored: Settings
   children?: React.ReactNode
 }) {
+  const rows = useContext(InRows)
+  const queryClient = useQueryClient()
+  const [asking, setAsking] = useState(false)
   const saved = stored[`has_${name}`]
+  // The backup passphrase seals backups, it is not a key to a source. On the settings page a
+  // stored key can be removed, and what goes with it is said before it is.
+  const info = name === 'backup_passphrase' ? null : REMOVE[name]
+  const removable = rows && saved ? info : null
+  const remove = useMutation({
+    mutationFn: () => api.removeKey(name),
+    onSuccess: (settings) => {
+      toast.success('Key removed')
+      queryClient.setQueryData(['settings'], settings)
+      setAsking(false)
+      void queryClient.invalidateQueries()
+    },
+    onError: (error: unknown) =>
+      toast.error('Could not remove the key', { description: errorText(error) }),
+  })
   return (
     <Field label={label} help={help} hint={saved ? 'Saved' : hint}>
-      <Input
-        type="password"
-        value={form[name] ?? ''}
-        onChange={(e) => setForm({ ...form, [name]: e.target.value.trim() })}
-        placeholder={saved ? 'Saved, type to replace' : ''}
-        autoComplete="off"
-        className={INPUT}
-      />
+      <div className={removable ? 'flex gap-2' : undefined}>
+        <Input
+          type="password"
+          value={form[name] ?? ''}
+          onChange={(e) => setForm({ ...form, [name]: e.target.value.trim() })}
+          placeholder={saved ? 'Saved, type to replace' : ''}
+          autoComplete="off"
+          className={cn(INPUT, removable && 'min-w-0 flex-1')}
+        />
+        {removable ? (
+          <Button
+            type="button"
+            variant="outline"
+            aria-label={`Remove the ${removable.label}`}
+            onClick={() => setAsking(true)}
+          >
+            <Trash2 />
+            Remove
+          </Button>
+        ) : null}
+      </div>
       {children}
+      {removable ? (
+        <Dialog
+          open={asking}
+          onOpenChange={(open) => (open || remove.isPending ? null : setAsking(false))}
+        >
+          <DialogContent className="md:max-w-xl">
+            <DialogBar icon={KeyRound} title={`Remove the ${removable.label}?`} />
+            <DialogBody className="space-y-4 text-sm">
+              <p className="text-ink">{removable.line} To use it again, enter the key again.</p>
+            </DialogBody>
+            <DialogFooter>
+              <Button
+                variant="outline"
+                onClick={() => setAsking(false)}
+                disabled={remove.isPending}
+              >
+                Cancel
+              </Button>
+              <Button
+                variant="destructive"
+                disabled={remove.isPending}
+                onClick={() => remove.mutate()}
+              >
+                {remove.isPending ? <Spinner /> : <Trash2 />}
+                Remove
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      ) : null}
     </Field>
   )
 }
@@ -1577,13 +1718,14 @@ type StoredProps = TabProps & { stored: Settings }
 
 /**
  * Each category's source, in its tab's Sources group and as its own step of setup. `key` is its
- * entry in Health, `ready` its readiness, `question` its step's title, `data` what is missing
+ * entry in Health, `ready` its readiness, `on` its switch, `question` its step's title, `data` what is missing
  * while it is unset.
  */
 const SOURCES = {
   games: {
     key: 'igdb',
     ready: 'igdb_ready',
+    on: 'igdb_on',
     question: 'Are you a gamer?',
     data: 'game',
     Panel: IgdbPanel,
@@ -1591,6 +1733,7 @@ const SOURCES = {
   comics: {
     key: 'metron',
     ready: 'comics_ready',
+    on: 'metron_on',
     question: 'Are you a comic book reader?',
     data: 'comic',
     Panel: MetronPanel,
@@ -1598,6 +1741,7 @@ const SOURCES = {
   screens: {
     key: 'tmdb',
     ready: 'tmdb_ready',
+    on: 'tmdb_on',
     question: 'Are you a cinephile?',
     data: 'film and show',
     Panel: TmdbPanel,
@@ -1605,6 +1749,7 @@ const SOURCES = {
   books: {
     key: 'hardcover',
     ready: 'hardcover_ready',
+    on: 'hardcover_on',
     question: 'Are you an avid reader?',
     data: 'book',
     Panel: HardcoverPanel,
@@ -1614,6 +1759,7 @@ const SOURCES = {
   {
     key: keyof Health
     ready: KeyOf<boolean>
+    on: KeyOf<boolean>
     question: string
     data: string
     Panel: React.ComponentType<StoredProps>
@@ -1661,6 +1807,7 @@ function SourceGroups({ category, ...props }: StoredProps & { category: Category
 function IgdbPanel({ form, setForm, stored }: StoredProps) {
   return (
     <Panel title="IGDB" icon={Gamepad2} note={<KeyLink href="https://api-docs.igdb.com" />}>
+      <UseSwitch service="igdb" form={form} setForm={setForm} />
       <Field label="Twitch client id">
         <Input
           value={form.twitch_client_id ?? ''}
@@ -1685,8 +1832,9 @@ function MetronPanel({ form, setForm, stored }: StoredProps) {
     <Panel
       title="Metron"
       icon={BookOpen}
-      note={<KeyLink href="https://metron.cloud/accounts/profile/" />}
+      note={<KeyLink href="https://metron.cloud/accounts/tokens/" />}
     >
+      <UseSwitch service="metron" form={form} setForm={setForm} />
       <SecretField
         name="metron_token"
         label="API key"
@@ -1701,6 +1849,7 @@ function MetronPanel({ form, setForm, stored }: StoredProps) {
 function HardcoverPanel({ form, setForm, stored }: StoredProps) {
   return (
     <Panel title="Hardcover" icon={LibraryBig} note={<KeyLink href={HARDCOVER_NEW_KEY} />}>
+      <UseSwitch service="hardcover" form={form} setForm={setForm} />
       <SecretField
         name="hardcover_token"
         label="API key"
@@ -1727,6 +1876,7 @@ function QbittorrentPanel({ form, setForm, stored }: StoredProps) {
 
   return (
     <Panel title="qBittorrent" icon={Download}>
+      <UseSwitch service="qbittorrent" form={form} setForm={setForm} />
       <p className={cn('text-sm text-ink-dim', rows && CELL)}>
         Optional. Downloads show on Home, and Robin tells you when one is complete.
       </p>
@@ -1792,6 +1942,7 @@ function ProwlarrPanel({ form, setForm, stored }: StoredProps) {
   return (
     <>
       <Panel title="Prowlarr" icon={Search}>
+        <UseSwitch service="prowlarr" form={form} setForm={setForm} />
         <Field label="Instance URL">
           <Input
             value={form.prowlarr_url ?? ''}
@@ -1819,7 +1970,7 @@ function ProwlarrPanel({ form, setForm, stored }: StoredProps) {
             />
           </Field>
         ) : (
-          <NotYet label="Indexers" />
+          <NotYet label="Indexers" off={stored.prowlarr_on ? null : 'Prowlarr'} />
         )}
 
         <Toggle
@@ -1850,6 +2001,7 @@ function ProwlarrPanel({ form, setForm, stored }: StoredProps) {
 function SuwayomiPanel({ form, setForm }: StoredProps) {
   return (
     <Panel title="Suwayomi" icon={Library}>
+      <UseSwitch service="suwayomi" form={form} setForm={setForm} />
       <Field label="Instance URL">
         <Input
           value={form.suwayomi_url ?? ''}
@@ -1887,6 +2039,7 @@ function TmdbPanel({ form, setForm, stored }: TabProps & { stored: Settings }) {
       icon={Clapperboard}
       note={<KeyLink href="https://www.themoviedb.org/settings/api/request" />}
     >
+      <UseSwitch service="tmdb" form={form} setForm={setForm} />
       <SecretField
         name="tmdb_token"
         label="API key"
@@ -1945,7 +2098,11 @@ function ScreensTab({ form, setForm, stored }: TabProps & { stored: Settings }) 
     enabled: ready,
     staleTime: Infinity,
   })
-  const unreachable = !ready ? 'Add the TMDB API key first.' : null
+  const unreachable = ready
+    ? null
+    : stored.tmdb_on
+      ? 'Add the TMDB API key first.'
+      : 'Turn on TMDB first.'
   const movieOptions = movieGenres.data?.map((g) => ({ value: String(g.id), label: g.name }))
   const tvOptions = tvGenres.data?.map((g) => ({ value: String(g.id), label: g.name }))
   const ids = (field: keyof Form) => ((form[field] as number[] | undefined) ?? []).map(String)
@@ -2096,6 +2253,7 @@ function ArrPanel({ app, form, setForm, stored }: TabProps & { app: Arr; stored:
 
   return (
     <Panel title={LIBRARY_NAME[app]} icon={icon}>
+      <UseSwitch service={app} form={form} setForm={setForm} />
       <Field label="Instance URL">
         <Input
           value={form[`${app}_url`] ?? ''}
@@ -2165,7 +2323,10 @@ function ArrPanel({ app, form, setForm, stored }: TabProps & { app: Arr; stored:
           />
         </>
       ) : (
-        <NotYet label="Quality profile and root folder" />
+        <NotYet
+          label="Quality profile and root folder"
+          off={!stored.tmdb_on ? 'TMDB' : stored[`${app}_on`] ? null : LIBRARY_NAME[app]}
+        />
       )}
     </Panel>
   )
@@ -2182,7 +2343,11 @@ function BooksTab({ form, setForm, stored }: TabProps & { stored: Settings }) {
   })
   const categories = (form.books_hidden_categories ?? []).map(String)
   const types = (form.books_hidden_literary_types ?? []).map(String)
-  const unreachable = !ready ? 'Add the Hardcover API key first.' : null
+  const unreachable = ready
+    ? null
+    : stored.hardcover_on
+      ? 'Add the Hardcover API key first.'
+      : 'Turn on Hardcover first.'
   const genreOptions = (genres.data ?? []).map((g) => ({ value: g.slug, label: g.name }))
 
   return (
@@ -3107,13 +3272,15 @@ function SetupIntegrations(props: StoredProps) {
 
 /**
  * A pick that only appears once its service is set, named until then, so it is not missed. In
- * setup's integrations a test sets it.
+ * setup's integrations a test sets it. `off` is the service to turn on for it.
  */
-function NotYet({ label }: { label: string }) {
+function NotYet({ label, off }: { label: string; off: string | null }) {
   const setup = useContext(OptionalPanels)
   return (
     <Field label={label}>
-      <p className="text-sm text-ink-dim">{setup ? 'Test to pick' : 'Save to pick'}</p>
+      <p className="text-sm text-ink-dim">
+        {setup ? 'Test to pick' : off ? `Turn on ${off} to pick` : 'Save to pick'}
+      </p>
     </Field>
   )
 }

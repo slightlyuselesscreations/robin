@@ -79,7 +79,7 @@ function MatchWatcher() {
 }
 
 /**
- * One toast when a data source asks Robin to slow down, however many requests it turned away.
+ * One toast when Robin pauses a data source, however many requests it turned away.
  * The page that asked shows the same words where its content would be.
  */
 function PauseAlerts() {

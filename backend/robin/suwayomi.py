@@ -157,10 +157,19 @@ def pick(results: list[dict[str, Any]], series: str, year: int) -> dict[str, Any
     return min(found, key=lambda pair: pair[0])[1] if found else None
 
 
+def _unset(settings: db.Settings) -> upstream.NotConfigured:
+    return upstream.not_ready(
+        settings.metron_on and settings.suwayomi_on,
+        "Suwayomi" if settings.metron_on else "Metron",
+        "Comics",
+        "Add a Suwayomi instance and source in Settings, Comics.",
+    )
+
+
 async def gql(settings: db.Settings, query: str, variables: dict[str, Any]) -> dict[str, Any]:
     """Run one operation. A partial answer carries `errors` beside its data and is returned."""
     if not settings.suwayomi_ready:
-        raise upstream.NotConfigured("Add a Suwayomi instance and source in Settings, Comics.")
+        raise _unset(settings)
     return await upstream.graphql(
         SuwayomiError,
         "Suwayomi",
@@ -207,7 +216,7 @@ async def latest(settings: db.Settings) -> list[dict[str, Any]]:
     `issues`, how many the source has, None when it could not be read. Kept `LATEST_TTL`
     seconds, each count `ISSUES_TTL`."""
     if not settings.suwayomi_ready:
-        raise upstream.NotConfigured("Add a Suwayomi instance and source in Settings, Comics.")
+        raise _unset(settings)
     turn = asyncio.Semaphore(ISSUES_AT_ONCE)
 
     async def counted(found: dict[str, Any]) -> dict[str, Any]:

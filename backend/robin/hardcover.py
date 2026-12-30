@@ -56,7 +56,12 @@ class HardcoverError(upstream.UpstreamError):
 async def gql(settings: db.Settings, query: str, variables: dict[str, Any] | None = None) -> Any:
     """Run one operation and return its one top level field."""
     if not settings.hardcover_ready:
-        raise upstream.NotConfigured("Books is off. Add a Hardcover API key in Settings, Books.")
+        raise upstream.not_ready(
+            settings.hardcover_on,
+            "Hardcover",
+            "Books",
+            "Books is off. Add a Hardcover API key in Settings, Books.",
+        )
     data = await upstream.graphql(
         HardcoverError,
         "Hardcover",

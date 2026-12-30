@@ -408,6 +408,17 @@ class Settings:
     # Where notifications go, each {"id", "service", "values", "places"}, `places` the
     # service's place per category where it differs, `notify.SERVICES`.
     notify_destinations: list[dict[str, Any]]
+    # Whether each service is used. One that is off keeps its key and address, and every
+    # `*_ready` that needs it is false.
+    igdb_on: bool
+    metron_on: bool
+    tmdb_on: bool
+    hardcover_on: bool
+    prowlarr_on: bool
+    qbittorrent_on: bool
+    radarr_on: bool
+    sonarr_on: bool
+    suwayomi_on: bool
     # Whether each category sends notifications.
     games_notify: bool
     comics_notify: bool
@@ -439,41 +450,43 @@ class Settings:
 
     @property
     def igdb_ready(self) -> bool:
-        return bool(self.twitch_client_id and self.twitch_client_secret)
+        return bool(self.igdb_on and self.twitch_client_id and self.twitch_client_secret)
 
     @property
     def tmdb_ready(self) -> bool:
-        return bool(self.tmdb_token)
+        return bool(self.tmdb_on and self.tmdb_token)
 
     @property
     def hardcover_ready(self) -> bool:
-        return bool(self.hardcover_key)
+        return bool(self.hardcover_on and self.hardcover_key)
 
     @property
     def comics_ready(self) -> bool:
-        return bool(self.metron_key)
+        return bool(self.metron_on and self.metron_key)
 
     @property
     def prowlarr_ready(self) -> bool:
-        return bool(self.prowlarr_url and self.prowlarr_api_key)
+        return bool(self.prowlarr_on and self.prowlarr_url and self.prowlarr_api_key)
 
     @property
     def qbittorrent_ready(self) -> bool:
-        return bool(self.qbittorrent_url)
+        return bool(self.qbittorrent_on and self.qbittorrent_url)
 
     @property
     def radarr_ready(self) -> bool:
         """Radarr and Sonarr need TMDB, which their titles open in and Sonarr's TVDB id is
         read from."""
-        return bool(self.radarr_url and self.radarr_api_key and self.tmdb_ready)
+        return bool(self.radarr_on and self.radarr_url and self.radarr_api_key and self.tmdb_ready)
 
     @property
     def sonarr_ready(self) -> bool:
-        return bool(self.sonarr_url and self.sonarr_api_key and self.tmdb_ready)
+        return bool(self.sonarr_on and self.sonarr_url and self.sonarr_api_key and self.tmdb_ready)
 
     @property
     def suwayomi_ready(self) -> bool:
-        return bool(self.comics_ready and self.suwayomi_url and self.suwayomi_source_id)
+        return bool(
+            self.suwayomi_on and self.comics_ready and self.suwayomi_url and self.suwayomi_source_id
+        )
 
     @property
     def notify_ready(self) -> bool:

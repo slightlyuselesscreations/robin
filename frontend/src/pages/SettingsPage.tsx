@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
+  Archive,
   Bell,
   Blocks,
   Check,
@@ -36,8 +37,8 @@ import {
   UserRound,
   X,
 } from 'lucide-react'
-import { createContext, useContext, useEffect, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { createContext, useContext, useEffect, useId, useState } from 'react'
+import { Link, Navigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
 
 import { Loading } from '@/components/Loading'
@@ -45,7 +46,7 @@ import { Mark } from '@/components/Mark'
 import { CodeInput } from '@/components/CodeInput'
 import {
   Clip,
-  Field,
+  Field as StackedField,
   Group,
   HealthWord,
   Page,
@@ -57,6 +58,7 @@ import {
 } from '@/components/Page'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
+import { Card } from '@/components/ui/card'
 import {
   Command,
   CommandEmpty,
@@ -151,10 +153,6 @@ const REPORTED_ONLY = [
 // Saved the moment they change, so Save never sends back what was seeded.
 const SAVED_APART = ['theme', 'scheme'] as const satisfies readonly (keyof Settings)[]
 
-/**
- * General holds what every category shares. Each category then has its own tab, and a new
- * category is a new entry here plus its sections.
- */
 /** One per category, or this does not compile. Settings and setup both read it. */
 const CATEGORY_TABS = {
   games: { label: 'Games', icon: Gamepad2, Body: GamesTab },
@@ -166,10 +164,34 @@ const CATEGORY_TABS = {
   { label: string; icon: LucideIcon; Body: React.ComponentType<TabProps & { stored: Settings }> }
 >
 
-const TABS: { slug: string; label: string; icon: LucideIcon }[] = [
-  { slug: '', label: 'General', icon: Settings2 },
-  ...Object.entries(CATEGORY_TABS).map(([slug, tab]) => ({ slug, ...tab })),
+type Entry = {
+  /** The end of its address. The first section's is empty. */
+  slug: string
+  label: string
+  icon: LucideIcon
+  Body: React.ComponentType<StoredProps>
+}
+
+/** What every category shares, a section each. */
+const SHARED: Entry[] = [
+  { slug: '', label: 'Appearance', icon: Palette, Body: ThemePanel },
+  { slug: 'account', label: 'Account', icon: UserRound, Body: AccountSection },
+  { slug: 'favourites', label: 'Favourites', icon: Star, Body: BehaviorPanel },
+  { slug: 'destinations', label: 'Destinations', icon: Bell, Body: DestinationsPanel },
+  { slug: 'backups', label: 'Backups', icon: Database, Body: BackupsPanel },
 ]
+
+const MENU = [
+  { title: 'Robin', entries: SHARED },
+  {
+    title: 'Categories',
+    entries: Object.entries(CATEGORY_TABS).map(([slug, tab]): Entry => ({ slug, ...tab })),
+  },
+]
+
+const SECTIONS = MENU.flatMap((group) => group.entries)
+
+const pathOf = (slug: string) => (slug ? `/settings/${slug}` : '/settings')
 
 type Form = Partial<Settings> & {
   twitch_client_secret?: string
@@ -214,7 +236,6 @@ const changesIn = (form: Form, stored: Settings) => {
 
 export function SettingsPage() {
   const { tab = '' } = useParams()
-  const navigate = useNavigate()
   const phone = useIsMobile()
   const queryClient = useQueryClient()
   const { settings, form, setForm } = useSettingsForm()
@@ -246,16 +267,17 @@ export function SettingsPage() {
     onError: () => toast.error('Connection test failed to run'),
   })
 
-  const current = TABS.find((t) => t.slug === tab) ?? TABS[0]
-  // A tab slides in from the side it sits on, against the one left.
-  const at = TABS.indexOf(current)
+  const found = SECTIONS.findIndex((section) => section.slug === tab)
+  // A section slides in from the side it sits on, against the one left.
+  const at = Math.max(0, found)
   const [was, setWas] = useState({ at, back: false })
   if (was.at !== at) setWas({ at, back: at < was.at })
-  const Body = current.slug ? CATEGORY_TABS[current.slug as Category].Body : GeneralTab
+  const { slug, Body } = SECTIONS[at]
   // A category whose source is unset asks for it alone, as setup does, before the rest.
-  const source = current.slug ? SOURCES[current.slug as Category] : null
+  const category = slug in SOURCES ? (slug as Category) : null
   const changes = settings.data ? changesIn(form, settings.data) : 0
 
+  if (found < 0) return <Navigate to="/settings" replace />
   return (
     <Page>
       <PageHeader
@@ -273,14 +295,7 @@ export function SettingsPage() {
             {phone ? null : 'Test all connections'}
           </Button>
         }
-      >
-        <Segmented
-          label="Settings"
-          options={TABS.map(({ slug, label, icon }) => ({ value: slug || 'general', label, icon }))}
-          value={current.slug || 'general'}
-          onChange={(next) => navigate(next === 'general' ? '/settings' : `/settings/${next}`)}
-        />
-      </PageHeader>
+      />
 
       {report ? (
         <Section
@@ -308,63 +323,123 @@ export function SettingsPage() {
         </Section>
       ) : null}
 
-      {settings.data && source && !settings.data[source.ready] ? (
-        <div className="flex flex-col items-center pt-6">
-          <StepFrame
-            key={current.slug}
-            title={SOURCES[current.slug as Category].question}
-            width="max-w-md"
-            back={was.back}
-          >
-            <SourceStep
-              category={current.slug as Category}
-              form={form}
-              setForm={setForm}
-              stored={settings.data}
-            />
-          </StepFrame>
-          <Button className="mt-8" onClick={() => save.mutate()} disabled={save.isPending}>
-            {save.isPending ? <Spinner /> : <Save />}
-            Save
-          </Button>
-        </div>
-      ) : settings.data ? (
-        <>
-          <div
-            key={`${current.slug} ${round}`}
-            data-back={was.back || undefined}
-            className="slide-in space-y-7"
-          >
-            <Body form={form} setForm={setForm} stored={settings.data} />
-          </div>
-          {changes ? (
-            <div
-              role="status"
-              className="sticky bottom-4 z-20 flex flex-wrap items-center gap-2.5 rounded-lg border border-line-strong bg-raised px-4 py-3 shadow-overlay max-md:bottom-24"
+      {/* Clipped at the page's own edges: a section sliding in must not widen a phone's page. */}
+      <div className="-mx-4 grid max-w-400 items-start gap-4 overflow-x-clip px-4 md:-mx-6 md:px-6 lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-6">
+        <SectionMenu current={slug} stored={settings.data} />
+        {settings.data && category && !settings.data[SOURCES[category].ready] ? (
+          <div className="flex min-w-0 flex-col items-center pt-6">
+            <StepFrame
+              key={slug}
+              title={SOURCES[category].question}
+              width="max-w-md"
+              back={was.back}
             >
-              <span className="flex-1 text-sm font-medium whitespace-nowrap text-ink">
-                {changes} {changes === 1 ? 'change' : 'changes'} not saved
-              </span>
-              <Button
-                variant="outline"
-                onClick={() => {
-                  setForm(editable(settings.data))
-                  setRound(round + 1)
-                }}
-                disabled={save.isPending}
-              >
-                <X />
-                Discard
-              </Button>
-              <Button onClick={() => save.mutate()} disabled={save.isPending}>
-                {save.isPending ? <Spinner /> : <Save />}
-                Save
-              </Button>
+              <SourceStep
+                category={category}
+                form={form}
+                setForm={setForm}
+                stored={settings.data}
+              />
+            </StepFrame>
+            <Button className="mt-8" onClick={() => save.mutate()} disabled={save.isPending}>
+              {save.isPending ? <Spinner /> : <Save />}
+              Save
+            </Button>
+          </div>
+        ) : settings.data ? (
+          <div className="min-w-0 space-y-4 md:space-y-5">
+            <div
+              key={`${slug} ${round}`}
+              data-back={was.back || undefined}
+              className={cn('slide-in', category ? 'space-y-7' : 'space-y-4 md:space-y-5')}
+            >
+              <InRows.Provider value>
+                <Body form={form} setForm={setForm} stored={settings.data} />
+              </InRows.Provider>
             </div>
-          ) : null}
-        </>
-      ) : null}
+            {changes ? (
+              <div
+                role="status"
+                className="sticky bottom-4 z-20 flex flex-wrap items-center gap-2.5 rounded-lg border border-line-strong bg-raised px-4 py-3 shadow-overlay max-md:bottom-24"
+              >
+                <span className="flex-1 text-sm font-medium whitespace-nowrap text-ink">
+                  {changes} {changes === 1 ? 'change' : 'changes'} not saved
+                </span>
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    setForm(editable(settings.data))
+                    setRound(round + 1)
+                  }}
+                  disabled={save.isPending}
+                >
+                  <X />
+                  Discard
+                </Button>
+                <Button onClick={() => save.mutate()} disabled={save.isPending}>
+                  {save.isPending ? <Spinner /> : <Save />}
+                  Save
+                </Button>
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
     </Page>
+  )
+}
+
+/** The page's own menu, drawn like the sidebar. A narrow window has chips that wrap instead. */
+function SectionMenu({ current, stored }: { current: string; stored: Settings | undefined }) {
+  const backups = useQuery({ queryKey: ['backups'], queryFn: api.backups })
+  const counts: Record<string, number | undefined> = {
+    destinations: stored?.notify_destinations.length,
+    backups: backups.data?.length,
+  }
+  return (
+    <>
+      <nav aria-label="Settings sections" className="flex flex-wrap gap-2 lg:hidden">
+        {SECTIONS.map(({ slug, label }) => (
+          <Link
+            key={slug}
+            to={pathOf(slug)}
+            aria-current={slug === current ? 'page' : undefined}
+            className={controlClass(slug === current)}
+          >
+            {label}
+          </Link>
+        ))}
+      </nav>
+      <Card className="gap-0 bg-surface p-2 max-lg:hidden">
+        <nav aria-label="Settings sections" className="space-y-0.5">
+          {MENU.map(({ title, entries }) => (
+            <div key={title} className="space-y-0.5">
+              <div className="flex items-center gap-2 px-2 pt-2 pb-1.5 text-2xs tracking-wider text-ink-dim uppercase">
+                <span aria-hidden className="h-px grow bg-line" />
+                {title}
+                <span aria-hidden className="h-px grow bg-line" />
+              </div>
+              {entries.map(({ slug, label, icon: Icon }) => (
+                <Link
+                  key={slug}
+                  to={pathOf(slug)}
+                  aria-current={slug === current ? 'page' : undefined}
+                  className={cn(
+                    'flex h-10 items-center gap-3 rounded-md px-3 text-sm text-sidebar-foreground outline-hidden transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring',
+                    slug === current &&
+                      'bg-sidebar-accent font-medium text-sidebar-accent-foreground [&>svg]:text-accent',
+                  )}
+                >
+                  <Icon className="size-[1.125rem] shrink-0" />
+                  <span className="truncate">{label}</span>
+                  {counts[slug] ? <span className="ml-auto text-xs">{counts[slug]}</span> : null}
+                </Link>
+              ))}
+            </div>
+          ))}
+        </nav>
+      </Card>
+    </>
   )
 }
 
@@ -376,10 +451,7 @@ type TabProps = {
 /** The settings whose value is a `T`, so a map of them reads and writes without casts. */
 type KeyOf<T> = { [K in keyof Settings]: Settings[K] extends T ? K : never }[keyof Settings]
 
-/**
- * A tab's panels under one heading, in two columns that fill top to bottom: the filters, then
- * how the category behaves, then its source and the services it drives.
- */
+/** Some of a category's panels under one heading. */
 function SettingsGroup({
   title,
   icon,
@@ -391,10 +463,54 @@ function SettingsGroup({
 }) {
   return (
     <Group title={title} icon={icon}>
-      <div className="gap-5 *:mb-4 *:break-inside-avoid *:last:mb-0! md:*:mb-5 lg:columns-2">
-        {children}
-      </div>
+      <div className="space-y-4 md:space-y-5">{children}</div>
     </Group>
+  )
+}
+
+/** On the settings page each setting is a row of its panel. Setup stacks the same fields. */
+const InRows = createContext(false)
+
+/** The space around a row, and around anything else a panel of rows holds. */
+const CELL = 'px-4 py-5 md:px-6'
+
+/** One thing to set: its name and what it does on the left, the control on the right. */
+function Field({
+  help,
+  ...field
+}: React.ComponentProps<typeof StackedField> & {
+  /** What it does, for the page alone: setup has less room. */
+  help?: string
+}) {
+  const rows = useContext(InRows)
+  const labelId = useId()
+  if (!rows) return <StackedField {...field} />
+  const { id, label, hint, action, children } = field
+  return (
+    <div className={cn('@container', CELL)}>
+      <div className="grid gap-x-10 gap-y-3 @xl:grid-cols-[minmax(0,15rem)_minmax(0,1fr)]">
+        <div className="space-y-1">
+          <Label id={labelId} htmlFor={id} className="text-sm font-medium text-ink">
+            {label}
+          </Label>
+          {help ? <p className="text-xs text-ink-dim">{help}</p> : null}
+          {hint ? <p className="text-xs text-ink-dim">{hint}</p> : null}
+          {action}
+        </div>
+        <div role="group" aria-labelledby={labelId} className="min-w-0">
+          {children}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/** The bar a panel ends with, holding its actions. */
+function Foot({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="flex flex-wrap items-center justify-end gap-2 bg-raised/40 px-4 py-3 md:px-6">
+      {children}
+    </div>
   )
 }
 
@@ -435,6 +551,7 @@ function SecretField({
   name,
   label,
   hint = 'Not set',
+  help,
   form,
   setForm,
   stored,
@@ -443,12 +560,13 @@ function SecretField({
   name: Secret
   label: string
   hint?: string
+  help?: string
   stored: Settings
   children?: React.ReactNode
 }) {
   const saved = stored[`has_${name}`]
   return (
-    <Field label={label} hint={saved ? 'Saved' : hint}>
+    <Field label={label} help={help} hint={saved ? 'Saved' : hint}>
       <Input
         type="password"
         value={form[name] ?? ''}
@@ -474,7 +592,7 @@ const FAVOURITES_SEND: Record<FavouritesSend, { label: string; detail: string }>
   },
 }
 
-/** What a favourite's new releases may do, in General and in setup. */
+/** What a favourite's new releases may do, in Settings and in setup. */
 function FavouritesChoice({ form, setForm }: TabProps) {
   const picked = form.favourites_send ?? 'notify'
   return (
@@ -511,7 +629,9 @@ function FavouritesChoice({ form, setForm }: TabProps) {
 function BehaviorPanel(props: TabProps) {
   return (
     <Panel title="Favourites" icon={Star}>
-      <FavouritesChoice {...props} />
+      <div className={CELL}>
+        <FavouritesChoice {...props} />
+      </div>
     </Panel>
   )
 }
@@ -547,31 +667,13 @@ function FavouritesStep(props: TabProps) {
   )
 }
 
-/** What every category shares: the look, the account, and where notifications go. */
-function GeneralTab(props: StoredProps) {
-  const integrations = integrationsOf(null)
+/** How Robin is entered. */
+function AccountSection() {
   return (
     <>
-      <SettingsGroup title="General" icon={Settings2}>
-        <ThemePanel />
-        <BehaviorPanel {...props} />
-        <DestinationsPanel {...props} />
-      </SettingsGroup>
-      <SettingsGroup title="Security" icon={ShieldCheck}>
-        <AccountPanel />
-        <TwoFactorPanel />
-        {passkeysSupported ? <PasskeysPanel /> : null}
-      </SettingsGroup>
-      <SettingsGroup title="Backups" icon={Database}>
-        <BackupsPanel {...props} />
-      </SettingsGroup>
-      {integrations.length ? (
-        <SettingsGroup title="Integrations" icon={Blocks}>
-          {integrations.map(([key, { Panel }]) => (
-            <Panel key={key} {...props} />
-          ))}
-        </SettingsGroup>
-      ) : null}
+      <AccountPanel />
+      <TwoFactorPanel />
+      {passkeysSupported ? <PasskeysPanel /> : null}
     </>
   )
 }
@@ -581,6 +683,7 @@ function GeneralTab(props: StoredProps) {
 function BackupList({ onPick, picked }: { onPick?: (name: string) => void; picked?: string }) {
   const client = useQueryClient()
   const list = useQuery({ queryKey: ['backups'], queryFn: api.backups })
+  const rows = useContext(InRows)
   // A delete asks once more, on the same button.
   const [armed, setArmed] = useState<string | null>(null)
   const remove = useMutation({
@@ -594,11 +697,17 @@ function BackupList({ onPick, picked }: { onPick?: (name: string) => void; picke
 
   // Setup picks from the list, and a fresh install has none to pick.
   if (!list.data?.length)
-    return onPick ? null : <p className="text-sm text-ink-dim">No backups yet</p>
+    return onPick ? null : <p className={cn('text-sm text-ink-dim', CELL)}>No backups yet</p>
   return (
-    <ul className="divide-y divide-line rounded-md border border-line">
+    <ul className={cn('divide-y divide-line', !rows && 'rounded-md border border-line')}>
       {list.data.map((backup) => (
-        <li key={backup.name} className="flex items-center gap-3 py-2 pr-1.5 pl-3">
+        <li
+          key={backup.name}
+          className={cn(
+            'flex items-center gap-3 py-2 pr-1.5 pl-3',
+            rows && 'md:pr-4 md:pl-6 max-md:pl-4',
+          )}
+        >
           <button
             type="button"
             disabled={!onPick}
@@ -672,56 +781,61 @@ function BackupsPanel({ form, setForm, stored }: StoredProps) {
   const fault = health.data?.backups.state === 'faulty' ? health.data.backups.error : null
 
   return (
-    <Panel title="Backups" icon={Database}>
-      <SecretField
-        name="backup_passphrase"
-        label="Passphrase"
-        hint="Not set, nothing is backed up"
-        form={form}
-        setForm={setForm}
-        stored={stored}
-      />
-      <Field id="backups-daily" label="Daily">
-        <div className="flex flex-wrap items-center gap-3">
-          <Toggle
-            id="backups-daily"
-            on={form.backups ?? false}
-            onChange={(on) => setForm({ ...form, backups: on })}
-          />
-          <HourSelect
-            label="Hour"
-            value={form.backup_hour ?? 3}
-            onChange={(hour) => setForm({ ...form, backup_hour: hour })}
-          />
-        </div>
-      </Field>
-      <Field id="backup-keep" label="Keep">
-        <Input
-          id="backup-keep"
-          type="number"
-          min={1}
-          max={100}
-          value={form.backup_keep ?? 7}
-          onChange={(e) =>
-            setForm({ ...form, backup_keep: Math.min(100, Math.max(1, Number(e.target.value))) })
-          }
-          className={cn(INPUT, 'w-24')}
+    <>
+      <Panel title="Backups" icon={Database}>
+        <SecretField
+          name="backup_passphrase"
+          label="Passphrase"
+          help="Seals every backup. Without it nobody can open one."
+          hint="Not set, nothing is backed up"
+          form={form}
+          setForm={setForm}
+          stored={stored}
         />
-      </Field>
-      {fault ? <p className="text-xs text-bad">{fault}</p> : null}
-      <BackupList />
-      <div>
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => now.mutate()}
-          disabled={now.isPending || !stored.backups_ready}
-        >
-          {now.isPending ? <Spinner className="size-3.5" /> : <Database className="size-3.5" />}
-          Back up now
-        </Button>
-      </div>
-    </Panel>
+        <Field id="backups-daily" label="Daily" help="One backup a day, at this hour.">
+          <div className="flex flex-wrap items-center gap-3">
+            <Toggle
+              id="backups-daily"
+              on={form.backups ?? false}
+              onChange={(on) => setForm({ ...form, backups: on })}
+            />
+            <HourSelect
+              label="Hour"
+              value={form.backup_hour ?? 3}
+              onChange={(hour) => setForm({ ...form, backup_hour: hour })}
+            />
+          </div>
+        </Field>
+        <Field id="backup-keep" label="Keep" help="How many stay. The oldest is deleted first.">
+          <Input
+            id="backup-keep"
+            type="number"
+            min={1}
+            max={100}
+            value={form.backup_keep ?? 7}
+            onChange={(e) =>
+              setForm({ ...form, backup_keep: Math.min(100, Math.max(1, Number(e.target.value))) })
+            }
+            className={cn(INPUT, 'w-24')}
+          />
+        </Field>
+        {fault ? <p className={cn('text-sm text-bad', CELL)}>{fault}</p> : null}
+        <Foot>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => now.mutate()}
+            disabled={now.isPending || !stored.backups_ready}
+          >
+            {now.isPending ? <Spinner className="size-3.5" /> : <Database className="size-3.5" />}
+            Back up now
+          </Button>
+        </Foot>
+      </Panel>
+      <Panel title="Kept" icon={Archive}>
+        <BackupList />
+      </Panel>
+    </>
   )
 }
 
@@ -818,6 +932,7 @@ const newId = () => Math.random().toString(36).slice(2, 10)
  * The last one cannot be removed.
  */
 function DestinationsPanel({ form, setForm }: StoredProps) {
+  const rows = useContext(InRows)
   const services = useNotifyServices()
   const destinations = form.notify_destinations ?? []
   const set = (next: Destination[]) => setForm({ ...form, notify_destinations: next })
@@ -832,6 +947,26 @@ function DestinationsPanel({ form, setForm }: StoredProps) {
       { id: newId(), service: key, values, saved: [], places: {}, saved_places: [] },
     ])
   }
+
+  const picker = (
+    <Select value="" onValueChange={add}>
+      <SelectTrigger
+        size="sm"
+        aria-label="Add destination"
+        className="border-line-strong bg-ground text-sm"
+      >
+        <Plus className="size-3.5" />
+        <SelectValue placeholder="Add destination" />
+      </SelectTrigger>
+      <SelectContent>
+        {services.data?.map((service) => (
+          <SelectItem key={service.key} value={service.key}>
+            {service.label}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  )
 
   return (
     <Panel
@@ -858,23 +993,7 @@ function DestinationsPanel({ form, setForm }: StoredProps) {
           onRemove={() => set(destinations.filter((_, i) => i !== index))}
         />
       ))}
-      <Select value="" onValueChange={add}>
-        <SelectTrigger
-          size="sm"
-          aria-label="Add destination"
-          className="border-line-strong bg-ground text-sm"
-        >
-          <Plus className="size-3.5" />
-          <SelectValue placeholder="Add destination" />
-        </SelectTrigger>
-        <SelectContent>
-          {services.data?.map((service) => (
-            <SelectItem key={service.key} value={service.key}>
-              {service.label}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+      {rows ? <Foot>{picker}</Foot> : picker}
     </Panel>
   )
 }
@@ -892,6 +1011,7 @@ function DestinationFields({
   onChange: (next: Destination) => void
   onRemove: () => void
 }) {
+  const rows = useContext(InRows)
   const prove = useContext(Proven)
   const test = useMutation({
     mutationFn: () => api.testNotify([destination]),
@@ -909,8 +1029,15 @@ function DestinationFields({
   if (!service) return null
 
   return (
-    <div className="space-y-4 rounded-card border border-line p-3">
-      <div className="flex items-center justify-between gap-2">
+    <div
+      className={rows ? 'divide-y divide-line' : 'space-y-4 rounded-card border border-line p-3'}
+    >
+      <div
+        className={cn(
+          'flex items-center justify-between gap-2',
+          rows && 'bg-raised/40 px-4 py-3 md:px-6',
+        )}
+      >
         <span className="text-sm font-medium text-ink">{service.label}</span>
         <div className="flex items-center gap-1">
           <Button
@@ -1077,12 +1204,12 @@ function SpeciesCards({ className }: { className: string }) {
 function ThemePanel() {
   return (
     <Panel title="Appearance" icon={Palette}>
-      <Field label="Species">
-        <div className="grid grid-cols-3 gap-2.5 sm:grid-cols-4">
+      <Field label="Species" help="Robin takes its colours.">
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(6.25rem,1fr))] gap-2.5">
           <SpeciesCards className="px-1 py-2.5" />
         </div>
       </Field>
-      <Field label="Mode">
+      <Field label="Mode" help="System follows your device.">
         <ModeSwitch />
       </Field>
     </Panel>
@@ -1148,16 +1275,7 @@ function AccountPanel() {
         />
       </Field>
 
-      <div className="flex flex-wrap gap-2">
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => change.mutate()}
-          disabled={change.isPending || !current || next.length < 8}
-        >
-          {change.isPending ? <Spinner className="size-3.5" /> : <Save className="size-3.5" />}
-          Change password
-        </Button>
+      <Foot>
         <Button
           variant="outline"
           size="sm"
@@ -1171,7 +1289,16 @@ function AccountPanel() {
           )}
           Sign out everywhere
         </Button>
-      </div>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => change.mutate()}
+          disabled={change.isPending || !current || next.length < 8}
+        >
+          {change.isPending ? <Spinner className="size-3.5" /> : <Save className="size-3.5" />}
+          Change password
+        </Button>
+      </Foot>
     </Panel>
   )
 }
@@ -1206,7 +1333,7 @@ function TwoFactorPanel() {
     return (
       <Panel title="Two factor" icon={ShieldCheck}>
         <PasswordAgain id="totp-password" value={password} onChange={setPassword} />
-        <div>
+        <Foot>
           <Button
             variant="outline"
             size="sm"
@@ -1220,7 +1347,7 @@ function TwoFactorPanel() {
             )}
             Turn off
           </Button>
-        </div>
+        </Foot>
       </Panel>
     )
   }
@@ -1229,18 +1356,20 @@ function TwoFactorPanel() {
     <Panel title="Two factor" icon={ShieldCheck}>
       {setup.data ? (
         <>
-          <img
-            src={setup.data.qr}
-            alt="QR code for your authenticator app"
-            className="size-40 rounded-sm"
-          />
+          <Field label="Scan this with your authenticator app">
+            <img
+              src={setup.data.qr}
+              alt="QR code for your authenticator app"
+              className="size-40 rounded-sm"
+            />
+          </Field>
           <Field label="Or enter this key">
             <Clip className="font-mono text-2xs text-ink-dim">{setup.data.secret}</Clip>
           </Field>
           <Field id="totp-code" label="Code from the app">
             <CodeInput id="totp-code" value={code} onChange={setCode} />
           </Field>
-          <div>
+          <Foot>
             <Button
               variant="outline"
               size="sm"
@@ -1254,12 +1383,12 @@ function TwoFactorPanel() {
               )}
               Turn on
             </Button>
-          </div>
+          </Foot>
         </>
       ) : (
         <>
           <PasswordAgain id="totp-password" value={password} onChange={setPassword} />
-          <div>
+          <Foot>
             <Button
               variant="outline"
               size="sm"
@@ -1273,7 +1402,7 @@ function TwoFactorPanel() {
               )}
               Set up an authenticator app
             </Button>
-          </div>
+          </Foot>
         </>
       )}
     </Panel>
@@ -1336,9 +1465,12 @@ function PasskeysPanel() {
   return (
     <Panel title="Passkeys" icon={Fingerprint}>
       {passkeys.data?.length ? (
-        <ul className="divide-y divide-line rounded-md border border-line">
+        <ul className="divide-y divide-line">
           {passkeys.data.map((passkey) => (
-            <li key={passkey.id} className="flex items-center gap-3 py-2 pr-1.5 pl-3">
+            <li
+              key={passkey.id}
+              className="flex items-center gap-3 py-2 pr-1.5 pl-4 md:pr-4 md:pl-6"
+            >
               <div className="min-w-0 flex-1">
                 <Clip className="block text-sm text-ink">{passkey.label}</Clip>
                 <Clip className="block text-xs text-ink-dim">
@@ -1378,7 +1510,7 @@ function PasskeysPanel() {
 
       <PasswordAgain id="passkey-password" value={password} onChange={setPassword} />
 
-      <div>
+      <Foot>
         <Button
           variant="outline"
           size="sm"
@@ -1388,7 +1520,7 @@ function PasskeysPanel() {
           {add.isPending ? <Spinner className="size-3.5" /> : <Fingerprint className="size-3.5" />}
           Add passkey
         </Button>
-      </div>
+      </Foot>
     </Panel>
   )
 }
@@ -1489,7 +1621,7 @@ const SOURCES = {
 
 /**
  * Every integration Health checks, or this does not compile, each in the tab of the category
- * it serves, General's for none, and all together in setup. PreDB is keyless, nothing to set,
+ * it serves, and all together in setup. PreDB is keyless, nothing to set,
  * and qBittorrent is part of Prowlarr's panel.
  */
 const INTEGRATIONS = {
@@ -1502,12 +1634,12 @@ const INTEGRATIONS = {
     keyof Health,
     (typeof SOURCES)[Category]['key'] | 'predb' | 'qbittorrent' | 'notify' | 'backups'
   >,
-  { category: Category | null; Panel: React.ComponentType<StoredProps> }
+  { category: Category; Panel: React.ComponentType<StoredProps> }
 >
 
 type IntegrationKey = keyof typeof INTEGRATIONS
 
-const integrationsOf = (category: Category | null) =>
+const integrationsOf = (category: Category) =>
   (Object.keys(INTEGRATIONS) as IntegrationKey[])
     .filter((key) => INTEGRATIONS[key].category === category)
     .map((key) => [key, INTEGRATIONS[key]] as const)
@@ -1581,6 +1713,7 @@ function HardcoverPanel({ form, setForm, stored }: StoredProps) {
 
 /** qBittorrent, optional within Prowlarr: with it Robin follows each grab to downloaded. */
 function QbittorrentPanel({ form, setForm, stored }: StoredProps) {
+  const rows = useContext(InRows)
   const categories = useQuery({
     queryKey: ['qbittorrent-categories'],
     queryFn: api.qbittorrentCategories,
@@ -1593,7 +1726,7 @@ function QbittorrentPanel({ form, setForm, stored }: StoredProps) {
 
   return (
     <Panel title="qBittorrent" icon={Download}>
-      <p className="text-sm text-ink-dim">
+      <p className={cn('text-sm text-ink-dim', rows && CELL)}>
         Optional. Downloads show on Home, and Robin tells you when one is complete.
       </p>
       <Field label="WebUI URL">
@@ -1676,7 +1809,7 @@ function ProwlarrPanel({ form, setForm, stored }: StoredProps) {
         />
 
         {stored.prowlarr_ready ? (
-          <Field label="Indexers">
+          <Field label="Indexers" help="None picked means all of them.">
             <IndexerToggles
               items={indexers.data}
               unreachable={indexers.isError ? 'Prowlarr unreachable.' : null}
@@ -1690,6 +1823,7 @@ function ProwlarrPanel({ form, setForm, stored }: StoredProps) {
 
         <Toggle
           label="Freeleech only"
+          help="Skips any release not marked freeleech."
           id="freeleech-only"
           on={form.freeleech_only ?? true}
           onChange={(freeleech_only) => setForm({ ...form, freeleech_only })}
@@ -2505,7 +2639,7 @@ const NOTICE_FIELDS = {
 /**
  * A category's notifications, the same panel in every tab: its switch, where on each
  * destination they land, when a dated one goes out, its quiet hours, and a test sent there.
- * Destinations are set under General.
+ * Destinations have a section of their own.
  */
 function NotificationsPanel({
   category,
@@ -2530,10 +2664,13 @@ function NotificationsPanel({
     <Panel
       title="Notifications"
       icon={Bell}
-      note={stored.notify_ready ? 'Server time' : say('Add a destination under {general} first')}
+      note={
+        stored.notify_ready ? 'Server time' : say('Add a destination under {destinations} first')
+      }
     >
       <Toggle
         label="Send"
+        help="Off, this category sends nothing."
         id={`${category}-notify`}
         on={on}
         onChange={(next) => setForm({ ...form, [fields.on]: next })}
@@ -2541,14 +2678,14 @@ function NotificationsPanel({
 
       <CategoryPlaces category={category} form={form} setForm={setForm} />
 
-      <Field label="Schedule">
+      <Field label="Schedule" help="When you hear about a release date.">
         <ScheduleRows
           value={form[fields.schedule] ?? []}
           onChange={(next) => setForm({ ...form, [fields.schedule]: next })}
         />
       </Field>
 
-      <Field label="Quiet hours">
+      <Field label="Quiet hours" help="What falls in them is sent when they end.">
         <QuietHours
           id={`${category}-quiet`}
           value={form[fields.quiet] ?? []}
@@ -2556,7 +2693,7 @@ function NotificationsPanel({
         />
       </Field>
 
-      <div>
+      <Foot>
         <Button
           variant="outline"
           size="sm"
@@ -2566,7 +2703,7 @@ function NotificationsPanel({
           {test.isPending ? <Spinner className="size-3.5" /> : <Bell className="size-3.5" />}
           Send a test
         </Button>
-      </div>
+      </Foot>
     </Panel>
   )
 }
@@ -2754,12 +2891,14 @@ function FavouritesPanel({ category, form, setForm }: TabProps & { category: Fav
     <Panel title="Favourites" icon={Star}>
       <Toggle
         label="Automatically notify"
+        help="Tells you about a favourite's new releases."
         id={`${category}-favourites-notify`}
         on={form[fields.notify] ?? true}
         onChange={(on) => setForm({ ...form, [fields.notify]: on })}
       />
       <Toggle
         label="Automatically monitor"
+        help="Monitors a favourite's new releases."
         id={`${category}-favourites-monitor`}
         on={form[fields.monitor] ?? false}
         onChange={(on) => setForm({ ...form, [fields.monitor]: on })}
@@ -2785,6 +2924,7 @@ function Panel({
   note?: React.ReactNode
   children: React.ReactNode
 }) {
+  const rows = useContext(InRows)
   if (useContext(InWindow))
     return (
       <div className="space-y-5">
@@ -2794,7 +2934,11 @@ function Panel({
     )
   return (
     <Section title={title} icon={icon} note={note}>
-      <PanelBody className="space-y-5">{children}</PanelBody>
+      {rows ? (
+        <div className="divide-y divide-line">{children}</div>
+      ) : (
+        <PanelBody className="space-y-5">{children}</PanelBody>
+      )}
     </Section>
   )
 }
@@ -2803,16 +2947,25 @@ function Panel({
 function Toggle({
   id,
   label,
+  help,
   on,
   onChange,
 }: {
   id: string
   label?: string
+  help?: string
   on: boolean
   onChange: (on: boolean) => void
 }) {
+  const rows = useContext(InRows)
   const knob = <Switch id={id} checked={on} onCheckedChange={onChange} />
   if (!label) return knob
+  if (rows)
+    return (
+      <Field id={id} label={label} help={help}>
+        <div className="flex @xl:justify-end">{knob}</div>
+      </Field>
+    )
   return (
     <div className="flex min-h-6 items-center justify-between gap-3 max-md:min-h-11">
       <Label htmlFor={id} className="flex-1 text-sm font-medium text-ink">

@@ -10,7 +10,7 @@ type Place = { label: string; to: string }
  */
 const PLACES: Record<string, Place | undefined> = {
   settings: { label: 'Settings', to: '/settings' },
-  general: { label: 'General', to: '/settings' },
+  destinations: { label: 'Destinations', to: '/settings/destinations' },
   monitored: { label: 'Monitored', to: '/monitored' },
   favourites: { label: 'Favourites', to: '/favourites' },
   ...Object.fromEntries(
@@ -20,7 +20,7 @@ const PLACES: Record<string, Place | undefined> = {
 
 /**
  * Helper text, with each `{place}` it names in accent capitals and linking there:
- * `say('Add a destination under {general} first')`. Every hint, note, tooltip and notice that sends the
+ * `say('Add a destination under {destinations} first')`. Every hint, note, tooltip and notice that sends the
  * user somewhere in Robin goes through it. A name `PLACES` does not hold stays as written.
  */
 export function say(text: string): React.ReactNode {

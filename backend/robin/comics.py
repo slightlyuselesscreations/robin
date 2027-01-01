@@ -643,11 +643,12 @@ async def favourite(kind: str, source_id: int) -> dict[str, Any] | None:
 
 
 async def _credited(kind: str, source_id: int) -> list[dict[str, Any]]:
-    """The issues crediting a creator, character or universe from the first of the month, one
-    call kept a day, for what it has coming and the star of every list alike."""
+    """The issues crediting a creator, character or universe from the week the first of the
+    month falls in, one call kept a day, for what it has coming and the star of every list
+    alike."""
 
     async def read() -> list[dict[str, Any]]:
-        after = db.month_start().isoformat()
+        after = first_week().isoformat()
         filtered: dict[str, str | int] = {CREDITED[kind]: source_id}
         async with client() as http:
             return await _issues(http, store_date_range_after=after, **filtered)
@@ -670,7 +671,13 @@ async def favourite_releases(kind: str, ids: list[int]) -> list[dict[str, Any]]:
             if kind == "series":
                 found += await _issues(http, series_id=source_id, **after)
             elif kind in CREDITED:
-                found += [dict(c) for c in await _credited(kind, source_id)]
+                # The shared answer reaches into the week before the first; what a favourite
+                # has coming starts at the first itself.
+                found += [
+                    dict(c)
+                    for c in await _credited(kind, source_id)
+                    if not db.before_month(c.get("date"))
+                ]
             else:
                 before = (start + PUBLISHER_REACH).isoformat()
                 listed = await _issues(
@@ -689,8 +696,9 @@ async def favourite_releases(kind: str, ids: list[int]) -> list[dict[str, Any]]:
 async def credit(settings: db.Settings, found: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Set on each issue, as `person_ids`, `character_ids` and `universe_ids`, the creators,
     characters and universes it credits that are a favourite, or hidden or shown in Settings,
-    from each one's issues from the first of the month, one call each kept a day, so no issue
-    is read for its credits. One Metron fails for is left out until it answers."""
+    from each one's issues from the week the first of the month falls in, one call each kept
+    a day, so no issue is read for its credits. One Metron fails for is left out until it
+    answers."""
     wanted = {
         (f["kind"], i) for f in db.favourites("comics") if f["kind"] in CREDITED for i in f["ids"]
     }

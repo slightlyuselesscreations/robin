@@ -126,6 +126,63 @@ async def test_a_hidden_publisher_leaves_the_week(client: AsyncClient, fake: met
     assert [c["publisher"] for c in week] == ["DC Comics", "Some Manga House"]
 
 
+@pytest.mark.parametrize(
+    ("kind", "source_id"),
+    [
+        ("person", 41),
+        ("character", 2),
+        ("universe", 122),
+    ],
+)
+async def test_an_issue_before_the_first_in_its_week_is_still_starred(
+    client: AsyncClient,
+    fake: metron.Metron,
+    monkeypatch: pytest.MonkeyPatch,
+    kind: str,
+    source_id: int,
+) -> None:
+    # The week spans two months: the first of the month falls in it, the day after the issues
+    # ship, so they are dated before the month.
+    monkeypatch.setattr(
+        db, "month_start", lambda: comics.ships(metron.this_week()) + timedelta(days=1)
+    )
+    made = (
+        await client.post(
+            "/api/favourites", json={"category": "comics", "kind": kind, "id": source_id}
+        )
+    ).json()
+    week = (await client.get("/api/comics/issues")).json()["issues"]
+    assert [c["favourite"] for c in week] == [made["name"], None, None]
+    coming = (await client.get(f"/api/favourites/comics/{kind}/{source_id}")).json()["releases"]
+    assert [c["id"] for c in coming] == ["4"], "what has coming starts at the first of the month"
+
+
+@pytest.mark.parametrize(
+    ("kind", "source_id"),
+    [
+        ("person", 41),
+        ("character", 2),
+        ("universe", 122),
+    ],
+)
+async def test_an_always_hidden_maker_leaves_its_issue_before_the_first_in_its_week(
+    client: AsyncClient,
+    fake: metron.Metron,
+    monkeypatch: pytest.MonkeyPatch,
+    kind: str,
+    source_id: int,
+) -> None:
+    # The week spans two months: the first of the month falls in it, the day after the issues
+    # ship, so they are dated before the month.
+    monkeypatch.setattr(
+        db, "month_start", lambda: comics.ships(metron.this_week()) + timedelta(days=1)
+    )
+    body = {"mode": "hide", "category": "comics", "kind": kind, "id": source_id}
+    assert (await client.post("/api/favourites/filters", json=body)).status_code == 200
+    week = (await client.get("/api/comics/issues")).json()["issues"]
+    assert [c["id"] for c in week] == ["2", "3"], "the one it made is left out"
+
+
 async def test_a_series_is_monitored_once_and_every_new_issue_announced(
     client: AsyncClient, fake: metron.Metron, delivered: list[dict[str, Any]]
 ) -> None:

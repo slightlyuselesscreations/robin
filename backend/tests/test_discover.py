@@ -468,7 +468,7 @@ async def test_released_starts_discover_on_the_first_of_january(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     out_this_year = {"id": 2, "name": "Out", "platforms": [{"id": 6, "abbreviation": "PC"}]}
-    out_this_year["first_release_date"] = igdb._year_start() + DAY
+    out_this_year["first_release_date"] = igdb._year_start()
     out_this_year["release_dates"] = [
         {"date": out_this_year["first_release_date"], "date_format": 0, "platform": 6}
     ]

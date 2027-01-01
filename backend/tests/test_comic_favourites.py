@@ -16,6 +16,8 @@ from tests.conftest import notify_to
 def fake(client: AsyncClient, monkeypatch: pytest.MonkeyPatch) -> metron.Metron:
     """Metron with this week's three #1s and the next issue of the first a week on."""
     db.save_settings({"metron_token": metron.KEY})
+    # This week's issues must not fall before the month.
+    monkeypatch.setattr(db, "month_start", lambda: metron.this_week().replace(day=1))
     return metron.stub(monkeypatch)
 
 

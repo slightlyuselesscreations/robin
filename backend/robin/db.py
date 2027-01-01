@@ -1857,6 +1857,14 @@ def mark_favourite_monitored(category: FavouriteCategory, title: str) -> None:
         )
 
 
+def forget_favourite_monitored(category: FavouriteCategory, title: str) -> None:
+    with conn() as c:
+        c.execute(
+            "DELETE FROM favourite_monitored WHERE category = ? AND title = ?",
+            (category, title),
+        )
+
+
 # ---------------------------------------------------------------- origins
 
 # Why Robin monitors a row, its `origin_json`: `{"kind": "favourite", "id", "name"}`, the name

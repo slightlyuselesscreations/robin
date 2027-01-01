@@ -251,9 +251,9 @@ export function useOverviewLoading(upcoming = false): boolean {
 }
 
 /**
- * Everything monitored, then every dated release from a favourite, each title once, then what
- * Radarr and Sonarr have dated. A release already monitored keeps its own row, named with the
- * favourite it comes from.
+ * Everything monitored, then every dated release from a favourite that is not stopped, each
+ * title once, then what Radarr and Sonarr have dated. A release already monitored keeps its
+ * own row, named with the favourite it comes from.
  */
 export function useUpcoming(): Tracked[] {
   const watched = useTracked()

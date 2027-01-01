@@ -6,8 +6,9 @@ from typing import Any
 import pytest
 from httpx import AsyncClient
 
-from robin import arr, db, favourites, hardcover, hidden, igdb, reminders, tmdb, upstream
+from robin import arr, comics, db, favourites, hardcover, hidden, igdb, reminders, tmdb, upstream
 from robin.routes.common import decorate
+from tests import metron
 from tests.conftest import notify_to
 
 # 10:00 on the day, past the default hour of 9.
@@ -35,10 +36,33 @@ def book(book_id: int, when: str) -> dict[str, Any]:
     }
 
 
+def comic(comic_id: int, series_id: int, number: str, when: str) -> dict[str, Any]:
+    return {
+        "id": str(comic_id),
+        "title": f"Comic {comic_id}",
+        "date": when,
+        "cover": None,
+        "series_id": series_id,
+        "number": number,
+        "publisher": "A Publisher",
+        "url": f"https://metron.test/issue/{comic_id}",
+    }
+
+
+def _tomorrow() -> str:
+    """Tomorrow's date, worked out from today, as dates in tests must be."""
+    return (datetime.now(UTC) + timedelta(days=1)).date().isoformat()
+
+
+def _today_at_ten() -> datetime:
+    """10:00 today, past the default hour of 9, so a notice for tomorrow is due."""
+    return datetime.now(UTC).replace(hour=10, minute=0, second=0, microsecond=0)
+
+
 @pytest.fixture
 def coming(monkeypatch: pytest.MonkeyPatch) -> dict[str, list[dict[str, Any]]]:
     """What each favourite has coming, set by a test."""
-    state: dict[str, list[dict[str, Any]]] = {"books": [], "screens": []}
+    state: dict[str, list[dict[str, Any]]] = {"books": [], "screens": [], "comics": []}
 
     async def books(settings: Any, kind: str, source_ids: list[int]) -> Any:
         return state["books"]
@@ -46,8 +70,12 @@ def coming(monkeypatch: pytest.MonkeyPatch) -> dict[str, list[dict[str, Any]]]:
     async def screens(settings: Any, kind: str, source_ids: list[int]) -> Any:
         return state["screens"]
 
+    async def issues(kind: str, source_ids: list[int]) -> Any:
+        return state["comics"]
+
     monkeypatch.setattr(hardcover, "favourite_releases", books)
     monkeypatch.setattr(tmdb, "favourite_releases", screens)
+    monkeypatch.setattr(comics, "favourite_releases", issues)
     return state
 
 
@@ -495,3 +523,117 @@ async def test_a_library_that_cannot_be_read_is_named(
     star = db.add_favourite("books", "author", 7, "Some Writer", None)
     reached = (await client.get(f"/api/favourites/{star['id']}/reach")).json()
     assert reached == {"titles": [], "unread": ["Radarr"]}
+
+
+async def test_a_stopped_title_leaves_home_and_stays_silent(
+    client: AsyncClient, notified: list[dict[str, Any]], coming: dict[str, Any]
+) -> None:
+    configure(books_favourites_monitor=True)
+    when = _tomorrow()
+    db.add_favourite("books", "author", 7, "Some Writer", None)
+    coming["books"] = [book(1, when), book(2, when)]
+    assert await favourites.monitor_favourites() == 2
+
+    # The user stops one through its own route.
+    [stopped] = [r for r in db.rows("book_reminders") if r["hardcover_id"] == 1]
+    removed = await client.delete(f"/api/books/reminders/{stopped['id']}")
+    assert removed.status_code == 204
+
+    listed = (await client.get("/api/favourites/coming")).json()
+    assert [r["key"] for r in listed] == ["2"]
+
+    # Its notice is due, but nothing goes out for it, and the one still monitored has its own.
+    told = len(notified)
+    assert await favourites.notify_favourites(_today_at_ten()) == 0
+    assert notified[told:] == []
+
+
+async def test_a_stopped_title_comes_back_when_the_user_monitors_it_again(
+    client: AsyncClient, monkeypatch: pytest.MonkeyPatch, coming: dict[str, Any]
+) -> None:
+    configure(books_favourites_monitor=True)
+    when = _tomorrow()
+    db.add_favourite("books", "author", 7, "Some Writer", None)
+    coming["books"] = [book(1, when)]
+    assert await favourites.monitor_favourites() == 1
+    [row] = db.rows("book_reminders")
+    removed = await client.delete(f"/api/books/reminders/{row['id']}")
+    assert removed.status_code == 204
+    assert (await client.get("/api/favourites/coming")).json() == []
+
+    async def the_book(settings: Any, book_id: int) -> dict[str, Any]:
+        return {"id": book_id, "title": "Book 1", "date": when, "cover": None}
+
+    monkeypatch.setattr(hardcover, "book", the_book)
+    added = await client.post("/api/books/reminders", json={"book_id": 1})
+    assert added.status_code == 200
+    assert [r["key"] for r in (await client.get("/api/favourites/coming")).json()] == ["1"]
+
+
+async def test_stopping_a_comic_series_leaves_out_every_issue_of_it(
+    client: AsyncClient, coming: dict[str, Any]
+) -> None:
+    configure(comics_favourites_monitor=True, metron_token=metron.KEY)
+    when = _tomorrow()
+    db.add_favourite("comics", "series", 501, "A Series", None)
+    coming["comics"] = [
+        comic(1, 501, "1", when),
+        comic(2, 501, "2", when),
+        comic(3, 502, "1", when),
+    ]
+    # Both series are monitored, each by the first issue that names it.
+    assert await favourites.monitor_favourites() == 2
+    [row] = [r for r in db.rows("comics") if r["series_id"] == 501]
+    removed = await client.delete(f"/api/comics/monitored/{row['id']}")
+    assert removed.status_code == 204
+    listed = (await client.get("/api/favourites/coming")).json()
+    assert [r["key"] for r in listed] == ["3"]
+
+
+async def test_starring_a_removed_favourite_again_starts_its_titles_afresh(
+    client: AsyncClient, monkeypatch: pytest.MonkeyPatch, coming: dict[str, Any]
+) -> None:
+    configure(books_favourites_monitor=True)
+    when = _tomorrow()
+    star = db.add_favourite("books", "author", 7, "Some Writer", None)
+    coming["books"] = [book(1, when)]
+    assert await favourites.monitor_favourites() == 1
+
+    stopped = await client.post(f"/api/favourites/{star['id']}/stop", json={})
+    assert stopped.json() == {"stopped": 1, "failed": 0}
+    assert (await client.delete(f"/api/favourites/{star['id']}")).status_code == 204
+    assert db.favourite_monitored("books") == {"1"}
+
+    async def entity(settings: Any, category: str, kind: str, source_id: int) -> Any:
+        return {"id": source_id, "ids": [source_id], "name": "Some Writer", "image": None}
+
+    monkeypatch.setattr(favourites, "entity", entity)
+    body = {"category": "books", "kind": "author", "id": 7}
+    made = (await client.post("/api/favourites", json=body)).json()
+    assert made["name"] == "Some Writer"
+    # Monitored again, and listed on Home.
+    assert [r["hardcover_id"] for r in db.rows("book_reminders")] == [1]
+    assert [r["key"] for r in (await client.get("/api/favourites/coming")).json()] == ["1"]
+
+
+async def test_starring_one_already_a_favourite_changes_nothing(
+    client: AsyncClient, monkeypatch: pytest.MonkeyPatch, coming: dict[str, Any]
+) -> None:
+    configure(books_favourites_monitor=True)
+    when = _tomorrow()
+    db.add_favourite("books", "author", 7, "Some Writer", None)
+    coming["books"] = [book(1, when)]
+    assert await favourites.monitor_favourites() == 1
+    [row] = db.rows("book_reminders")
+    removed = await client.delete(f"/api/books/reminders/{row['id']}")
+    assert removed.status_code == 204
+
+    async def entity(settings: Any, category: str, kind: str, source_id: int) -> Any:
+        return {"id": source_id, "ids": [source_id], "name": "Some Writer", "image": None}
+
+    monkeypatch.setattr(favourites, "entity", entity)
+    body = {"category": "books", "kind": "author", "id": 7}
+    assert (await client.post("/api/favourites", json=body)).status_code == 200
+    # The stopped title stays stopped, and nothing is monitored in its place.
+    assert db.rows("book_reminders") == []
+    assert (await client.get("/api/favourites/coming")).json() == []

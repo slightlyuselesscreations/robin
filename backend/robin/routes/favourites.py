@@ -49,7 +49,8 @@ def listed() -> list[dict[str, Any]]:
 
 @router.get("/coming")
 async def coming() -> list[dict[str, Any]]:
-    """Every favourite's dated releases, soonest first, read from the six hour cache."""
+    """Every favourite's dated releases, soonest first, none of the stopped ones, read from the
+    six hour cache."""
     return await favourites.dated(db.get_settings())
 
 
@@ -71,12 +72,20 @@ async def add(body: NewFavourite) -> dict[str, Any]:
     """Stored under the id the source names it by, which for a studio TMDB lists under several
     ids is the lowest of them, whichever one it was opened by."""
     found = await _entity(body.category, body.kind, body.id)
+    # Starring one afresh starts its stopped titles over; a second POST of it changes nothing.
+    fresh = not any(
+        f["kind"] == body.kind and f["source_id"] == found["id"]
+        for f in db.favourites(body.category)
+    )
     made = db.add_favourite(
         body.category, body.kind, found["id"], found["name"], found["image"], found["ids"]
     )
     # Fetched now, so Home has its releases at once.
+    titles: list[dict[str, Any]] = []
     with contextlib.suppress(upstream.UpstreamError):
-        await favourites.coming(db.get_settings(), body.category, body.kind, made["ids"])
+        titles = await favourites.coming(db.get_settings(), body.category, body.kind, made["ids"])
+    if fresh:
+        favourites.restart(body.category, body.kind, titles)
     await notify_now(favourites.monitor_favourites, f"adding {made['name']}")
     return made
 

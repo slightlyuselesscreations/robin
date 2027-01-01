@@ -5,8 +5,10 @@ Metron, a person, studio or network on TMDB, or an author or series on Hardcover
 category's search finds them beside its titles.
 A favourite's new releases are announced on the category's topic, at each notice of its
 schedule, when its notices and its favourites switch are on, and never for a title the user
-already monitors, which has its own notices. With the category's Monitor switch on, each new
-release is monitored instead, once: one the user stops monitoring stays stopped.
+already monitors, which has its own notices. One Robin monitored from it that the user stops
+leaves Home and the notices too, until it is monitored again or the favourite is starred
+afresh. With the category's Monitor switch on, each new release is monitored instead, once:
+one the user stops monitoring stays stopped.
 
 What a favourite has coming is kept six hours under `COMING_PREFIX`. Its dialog, Home and the
 hourly notices all read it from there, so a source is asked about each favourite at most four
@@ -210,8 +212,9 @@ def _brief(category: Category, release: dict[str, Any]) -> dict[str, Any]:
 
 
 async def dated(settings: db.Settings) -> list[dict[str, Any]]:
-    """Every favourite's dated releases, for Home, each once. A category whose source is
-    unset, or that cannot be read just now, is left out rather than failing the rest."""
+    """Every favourite's dated releases, for Home, each once, none of the stopped titles
+    `_stopped` names. A category whose source is unset, or that cannot be read just now, is
+    left out rather than failing the rest."""
 
     async def releases(favourite: dict[str, Any]) -> list[dict[str, Any]]:
         try:
@@ -224,12 +227,15 @@ async def dated(settings: db.Settings) -> list[dict[str, Any]]:
     favourites = db.favourites()
     # Asked together, each source paced by its own limit, so the slowest decides the wait.
     every = await asyncio.gather(*map(releases, favourites))
+    stopped: dict[Category, set[str]] = {
+        category: _stopped(category) for category in {f["category"] for f in favourites}
+    }
     found: dict[tuple[str, str], dict[str, Any]] = {}
     for favourite, titles in zip(favourites, every, strict=True):
         category = favourite["category"]
         for release in titles:
             brief = _brief(category, release)
-            if brief["date"] is None:
+            if brief["date"] is None or _monitor_key(category, release) in stopped[category]:
                 continue
             found.setdefault(
                 (category, brief["key"]),
@@ -265,6 +271,13 @@ def _monitored(category: Category) -> set[str]:
     """The titles the user monitors, by `_monitor_key`."""
     keys = (_row_key(category, r) for r in db.rows(db.ORIGIN_ROWS[category][0]))
     return {key for key in keys if key}
+
+
+def _stopped(category: Category) -> set[str]:
+    """What Robin monitored from a favourite in the category and the user has stopped: its key
+    in `db.favourite_monitored`, gone from `_monitored`. One the user stopped that Robin never
+    monitored from it is not among them, and still shows as the favourite's release."""
+    return db.favourite_monitored(category) - _monitored(category)
 
 
 def _row_title(category: Category, row: dict[str, Any]) -> str:
@@ -348,7 +361,8 @@ def _monitor_key(category: Category, release: dict[str, Any]) -> str:
 
 
 async def notify_favourites(now: datetime | None = None) -> int:
-    """Notify each favourite's new release that is due. Returns how many were sent."""
+    """Notify each favourite's new release that is due, none of the stopped titles `_stopped`
+    names. Returns how many were sent."""
     settings = db.get_settings()
     sent = 0
     for category in KINDS:
@@ -361,6 +375,7 @@ async def notify_favourites(now: datetime | None = None) -> int:
             continue
         noticed = db.favourite_noticed(category)
         monitored = _monitored(category)
+        stopped = _stopped(category)
         for favourite in stars:
             try:
                 titles = await coming(settings, category, favourite["kind"], favourite["ids"])
@@ -370,7 +385,8 @@ async def notify_favourites(now: datetime | None = None) -> int:
             for raw in titles:
                 release = _brief(category, raw)
                 when = release["date"]
-                if _monitor_key(category, raw) in monitored or when is None:
+                key = _monitor_key(category, raw)
+                if key in monitored or key in stopped or when is None:
                     continue
                 if not new_series(category, favourite["kind"], raw):
                     continue
@@ -410,6 +426,17 @@ def new_series(category: Category, kind: str, release: dict[str, Any]) -> bool:
     """Whether a release is news of a favourite. A comic favourite but a series takes a new
     series, its #1, as a studio takes a new show, never the next issue of a run."""
     return category != "comics" or kind == "series" or release["number"] == "1"
+
+
+def restart(category: Category, kind: str, titles: list[dict[str, Any]]) -> None:
+    """Starring a favourite afresh starts over: forget the mark of each stopped title it has
+    coming that `new_series` accepts, so each is monitored and listed again. One whose title is
+    still monitored keeps its mark, `_stopped` not holding it."""
+    stopped = _stopped(category)
+    for release in titles:
+        key = _monitor_key(category, release)
+        if key in stopped and new_series(category, kind, release):
+            db.forget_favourite_monitored(category, key)
 
 
 async def monitor_favourites() -> int:
